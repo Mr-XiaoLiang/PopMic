@@ -1,0 +1,38 @@
+# Swift Package Manager build output
+.build/
+.swiftpm/
+
+# Built app bundle and release artifacts
+PopMic.app/
+build/
+dist/
+*.pkg
+*.dmg
+
+# Virtual audio driver binaries are not redistributed in this repository
+*.driver/
+
+# macOS
+.DS_Store
+._*
+
+# Xcode
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# Editor / tooling
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Local environment and credentials
+.env
+.env.*
+
+# Temporary files
+*.tmp
+*.log
+*.pid
