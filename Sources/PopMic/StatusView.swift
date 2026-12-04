@@ -4,9 +4,10 @@ import SwiftUI
 struct StatusView: View {
     @ObservedObject var coordinator: VoiceCoordinator
     @ObservedObject var loginItem: LoginItemService
+    @ObservedObject private var localization = LocalizationSettings.shared
     @State private var recordingIndex: Int?
     @State private var editingKey: RemoteKey?
-    @State private var updateState: String = ""
+    @State private var updateState: LocalizedMessage?
     @State private var isCheckingUpdate = false
     @State private var availableUpdateURL: URL?
 
@@ -17,36 +18,36 @@ struct StatusView: View {
                     Circle()
                         .fill(coordinator.isStreaming ? Color.green : Color.secondary)
                         .frame(width: 8, height: 8)
-                    Text(coordinator.connectionText)
+                    Text(coordinator.connectionText.text)
                     Spacer()
-                    Button("重新连接") { coordinator.reconnect() }
+                    Button(L("menu.reconnect")) { coordinator.reconnect() }
                 }
-                Text(coordinator.audioStats)
+                Text(coordinator.audioStats.text)
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                LabeledContent("输入监控", value: coordinator.inputMonitoringGranted ? "已授权" : "未授权")
-                LabeledContent("辅助功能", value: coordinator.accessibilityGranted ? "已授权" : "未授权")
+                LabeledContent(L("permission.input_monitoring"), value: coordinator.inputMonitoringGranted ? L("permission.granted") : L("permission.denied"))
+                LabeledContent(L("permission.accessibility"), value: coordinator.accessibilityGranted ? L("permission.granted") : L("permission.denied"))
                 if !coordinator.inputMonitoringGranted || !coordinator.accessibilityGranted {
                     HStack {
                         if !coordinator.inputMonitoringGranted {
-                            Button("打开输入监控设置") { coordinator.openInputMonitoringSettings() }
+                            Button(L("action.open_input_monitoring")) { coordinator.openInputMonitoringSettings() }
                         }
                         if !coordinator.accessibilityGranted {
-                            Button("打开辅助功能设置") { coordinator.openAccessibilitySettings() }
+                            Button(L("action.open_accessibility")) { coordinator.openAccessibilitySettings() }
                         }
                     }
                     .controlSize(.small)
-                    Text("按键映射与快捷键注入需要上述权限；授权后请重启 PopMic。")
+                    Text(L("permission.hint"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Label("连接与权限", systemImage: "antenna.radiowaves.left.and.right")
+                Label(L("section.connection"), systemImage: "antenna.radiowaves.left.and.right")
             }
 
             Section {
-                Picker("虚拟麦克风", selection: Binding(
+                Picker(L("audio.device"), selection: Binding(
                     get: { coordinator.audioDeviceUID },
                     set: { coordinator.selectAudioDevice(uid: $0) }
                 )) {
@@ -55,26 +56,26 @@ struct StatusView: View {
                     }
                 }
                 if !coordinator.driverInstalled {
-                    Label("未检测到虚拟声卡驱动，请安装 PopMicDrivers.pkg。",
+                    Label(L("audio.driver_missing"),
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
             } header: {
-                Label("音频", systemImage: "waveform.circle")
+                Label(L("section.audio"), systemImage: "waveform.circle")
             }
 
             Section {
-                Toggle("语音键映射 (F5 → Fn)", isOn: Binding(
+                Toggle(L("toggle.voice_mapping"), isOn: Binding(
                     get: { coordinator.mappingEnabled },
                     set: { coordinator.setMappingEnabled($0) }
                 ))
-                Toggle("TV 键打开快捷圆盘（电源键 = Esc）", isOn: Binding(
+                Toggle(L("toggle.quick_menu"), isOn: Binding(
                     get: { coordinator.quickMenuEnabled },
                     set: { coordinator.setQuickMenuEnabled($0) }
                 ))
             } header: {
-                Label("按键", systemImage: "keyboard")
+                Label(L("section.keys"), systemImage: "keyboard")
             }
 
             Section {
@@ -104,23 +105,23 @@ struct StatusView: View {
                     .disabled(mapping.remote == .voice)
                 }
                 HStack {
-                    Button("重新应用映射") { coordinator.reapplyMapping() }
+                    Button(L("action.reapply_mapping")) { coordinator.reapplyMapping() }
                         .controlSize(.small)
                     Spacer()
                     if let time = coordinator.lastMappingApplyTime {
-                        Text("上次重写 \(time.formatted(date: .omitted, time: .standard))")
+                        Text(L("mapping.last_apply", [time.formatted(date: .omitted, time: .standard)]))
                             .font(.caption)
                             .foregroundStyle(coordinator.lastMappingApplySucceeded ? Color.secondary : Color.red)
                     }
                 }
-                Button("恢复默认映射") {
+                Button(L("action.restore_defaults")) {
                     for mapping in KeyMappingEngine.defaults() {
                         coordinator.setKeyMapping(mapping)
                     }
                 }
                 .controlSize(.small)
             } header: {
-                Label("按键映射", systemImage: "rectangle.grid.1x2")
+                Label(L("section.key_mapping"), systemImage: "rectangle.grid.1x2")
             }
 
             if coordinator.quickMenuEnabled {
@@ -129,76 +130,86 @@ struct StatusView: View {
                         directionEditor(index)
                     }
                 } header: {
-                    Label("快捷圆盘", systemImage: "circle.grid.cross")
+                    Label(L("section.disc"), systemImage: "circle.grid.cross")
                 }
             }
 
             Section {
-                Toggle("监听全局按键", isOn: Binding(
+                Toggle(L("toggle.key_monitor"), isOn: Binding(
                     get: { coordinator.keyMonitorEnabled },
                     set: { coordinator.setKeyMonitorEnabled($0) }
                 ))
-                LabeledContent("监听状态", value: coordinator.keyMonitorStatus)
-                Text(coordinator.lastKeyEventText)
+                LabeledContent(L("diagnostics.monitor"), value: coordinator.keyMonitorStatus.text)
+                Text(coordinator.lastKeyEventText.text)
                     .font(.caption)
                     .monospaced()
                     .foregroundStyle(.secondary)
-                Text(coordinator.lastGestureText)
+                Text(coordinator.lastGestureText.text)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("仅用于排查；平时关闭可降低 CPU 占用。")
+                Text(L("diagnostics.hint"))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             } header: {
-                Label("诊断", systemImage: "stethoscope")
+                Label(L("section.diagnostics"), systemImage: "stethoscope")
             }
 
             Section {
-                Toggle("开机自动启动", isOn: Binding(
+                Toggle(L("toggle.launch_at_login"), isOn: Binding(
                     get: { loginItem.isEnabled },
                     set: { loginItem.setEnabled($0) }
                 ))
                 if loginItem.requiresApproval {
-                    Text("需要在“系统设置 → 通用 → 登录项”中允许 PopMic。")
+                    Text(L("startup.approval_hint"))
                         .font(.caption)
                         .foregroundStyle(.orange)
-                    Button("打开登录项设置") { loginItem.openLoginItemsSettings() }
+                    Button(L("action.open_login_items")) { loginItem.openLoginItemsSettings() }
                         .controlSize(.small)
                 }
                 if loginItem.didFailToUpdate {
-                    Text("无法更新登录项状态，请检查系统设置。")
+                    Text(L("startup.failure_hint"))
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
             } header: {
-                Label("启动", systemImage: "power")
+                Label(L("section.startup"), systemImage: "power")
             }
 
             Section {
-                LabeledContent("当前版本", value: UpdateChecker.currentVersion)
+                Picker("语言 Language", selection: $localization.preference) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(language.title).tag(language)
+                    }
+                }
+            } header: {
+                Label("语言 Language", systemImage: "globe")
+            }
+
+            Section {
+                LabeledContent(L("about.version"), value: UpdateChecker.currentVersion)
                 HStack {
-                    Button(isCheckingUpdate ? "检查中…" : "检查更新") {
+                    Button(isCheckingUpdate ? L("action.checking_update") : L("action.check_update")) {
                         checkForUpdate()
                     }
                     .disabled(isCheckingUpdate)
                     if availableUpdateURL != nil {
-                        Button("下载新版本") { openUpdatePage() }
+                        Button(L("action.download_update")) { openUpdatePage() }
                     }
-                    Button("打开 GitHub 页面") { UpdateChecker.openRepositoryPage() }
+                    Button(L("action.open_github")) { UpdateChecker.openRepositoryPage() }
                         .controlSize(.small)
                 }
                 .controlSize(.small)
-                if !updateState.isEmpty {
-                    Text(updateState)
+                if let updateState {
+                    Text(updateState.text)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Label("关于", systemImage: "info.circle")
+                Label(L("section.about"), systemImage: "info.circle")
             }
 
             Section {
-                Text("在豆包输入法中将语音键设为 Fn，麦克风选为 MiRemoteV 2ch。")
+                Text(L("usage.hint"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -246,7 +257,7 @@ struct StatusView: View {
 
             switch binding.kind {
             case .appSwitcher:
-                Text("弹出系统切换器，方向键移动高亮，OK 确认。")
+                Text(L("disc.app_switcher.hint"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .launchApp:
@@ -257,26 +268,26 @@ struct StatusView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
-                    Button("选择 App…") { coordinator.chooseApp(forDirection: index) }
+                    Button(L("action.choose_app")) { coordinator.chooseApp(forDirection: index) }
                         .controlSize(.small)
                 }
             case .keyShortcut:
                 HStack {
-                    Text(binding.keyLabel.isEmpty ? "未录制" : binding.keyLabel)
+                    Text(binding.keyLabel.isEmpty ? L("shortcuts.not_recorded") : binding.keyLabel)
                         .font(.system(.body, design: .monospaced))
                         .foregroundStyle(binding.keyLabel.isEmpty ? .secondary : .primary)
                     Spacer()
-                    Button(recordingIndex == index ? "请按键…" : "录制") {
+                    Button(recordingIndex == index ? L("action.press_key") : L("action.record")) {
                         startRecording(index)
                     }
                     .controlSize(.small)
                     if recordingIndex == index {
-                        Button("取消") { cancelRecording() }
+                        Button(L("action.cancel")) { cancelRecording() }
                             .controlSize(.small)
                     }
                 }
             case .systemAction:
-                Picker("系统操作", selection: Binding(
+                Picker(L("action.system_action"), selection: Binding(
                     get: { binding.systemAction },
                     set: { newAction in
                         var updated = binding
@@ -307,19 +318,19 @@ struct StatusView: View {
 
     private func checkForUpdate() {
         isCheckingUpdate = true
-        updateState = ""
+        updateState = nil
         UpdateChecker.check { result in
             isCheckingUpdate = false
             switch result {
             case .upToDate(let version):
                 availableUpdateURL = nil
-                updateState = "已是最新版本 \(version)。"
+                updateState = LocalizedMessage("update.up_to_date", arguments: [version])
             case .updateAvailable(let version, let pageURL, let downloadURL):
                 availableUpdateURL = downloadURL ?? pageURL
-                updateState = "发现新版本 \(version)，点「下载新版本」获取安装包。"
+                updateState = LocalizedMessage("update.available", arguments: [version])
             case .failed(let message):
                 availableUpdateURL = UpdateChecker.releasesURL
-                updateState = "检查失败：\(message)。可直接打开 GitHub 发布页查看。"
+                updateState = LocalizedMessage("update.failed", arguments: [message])
             }
         }
     }
@@ -353,6 +364,7 @@ struct StatusView: View {
     }
 
     private func directionLabel(_ index: Int) -> String {
-        ["上方", "右侧", "下方", "左侧", "中心"][index]
+        let keys = ["direction.up", "direction.right", "direction.down", "direction.left", "direction.center"]
+        return L(keys[index])
     }
 }

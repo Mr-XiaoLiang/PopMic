@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pop Mic — 把蓝牙遥控器变成 Mac 的语音输入设备</title>
+  <meta name="description" content="Pop Mic 是一个极小的 macOS 菜单栏工具，把小米蓝牙语音遥控器变成 Mac 的语音输入设备。" data-i18n-content="meta.description">
+  <meta name="theme-color" content="#070a13">
+  <link rel="icon" type="image/svg+xml" href="./assets/app-icon.svg">
+  <link rel="stylesheet" href="./assets/style.css">
+  <script src="./assets/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="a11y.skip">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Pop Mic">
+        <span class="brand-icon"><img src="./assets/app-icon.svg" alt=""></span>
+        <span class="brand-name">Pop Mic</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#features" data-i18n="nav.features">功能</a>
+        <a href="#how" data-i18n="nav.how">工作方式</a>
+        <a href="#requirements" data-i18n="nav.requirements">使用前提</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" data-i18n-aria="nav.language" aria-label="切换语言">
+          <button type="button" class="lang-option is-active" data-lang-option="zh" aria-label="简体中文" aria-pressed="true">中</button>
+          <button type="button" class="lang-option" data-lang-option="en" aria-label="English" aria-pressed="false">EN</button>
+        </div>
+        <a class="header-github" href="https://github.com/Mr-XiaoLiang/PopMic" target="_blank" rel="noopener noreferrer" data-i18n-aria="nav.github" aria-label="GitHub 仓库">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.02c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.38.97.1-.75.4-1.27.73-1.56-2.57-.29-5.27-1.29-5.27-5.72 0-1.26.45-2.3 1.19-3.11-.12-.29-.52-1.47.11-3.07 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.6.23 2.78.12 3.07.74.81 1.18 1.85 1.18 3.11 0 4.44-2.7 5.42-5.28 5.71.42.36.79 1.07.79 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero container" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow" data-i18n="hero.eyebrow">macOS 菜单栏工具 · GPL-3.0</p>
+        <h1 data-i18n="hero.title">把蓝牙遥控器，变成 Mac 的语音输入设备</h1>
+        <p class="lede" data-i18n="hero.lede">按住小米 RC003-MS / RC001-MS 遥控器的语音键，声音经蓝牙送入虚拟声卡，由输入法的语音转文字功能完成听写。Pop Mic 只做这一件事，常驻菜单栏，不干扰其他操作。</p>
+
+        <div class="hero-actions">
+          <a id="download-button" class="btn btn-primary" href="https://github.com/Mr-XiaoLiang/PopMic/releases/latest/download/PopMic.pkg">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16"/></svg>
+            <span id="download-label" data-i18n="download.button">下载最新版本</span>
+          </a>
+          <a class="btn btn-secondary" href="#features" data-i18n="hero.secondary">了解功能</a>
+        </div>
+
+        <div class="release-meta" aria-live="polite">
+          <span class="release-badge"><span class="status-dot"></span><span data-i18n="download.latest">最新版本</span> <strong id="release-version">—</strong></span>
+          <span id="release-detail">暂时无法获取版本信息，仍可直接下载最新安装包。</span>
+          <a id="release-link" class="text-link" href="https://github.com/Mr-XiaoLiang/PopMic/releases" target="_blank" rel="noopener noreferrer" data-i18n="download.all_releases">查看全部版本</a>
+        </div>
+
+        <p class="hero-note" data-i18n="hero.cta_note">适用于 macOS 14 及以上 · 免费开源</p>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="visual-orbit"></div>
+        <div class="app-tile"><img src="./assets/app-icon.svg" alt=""></div>
+        <div class="visual-chip chip-top"><span class="chip-dot"></span>macOS 14+</div>
+        <div class="visual-chip chip-bottom">BLE · ATVV · 16 kHz</div>
+        <div class="waveform">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="metrics container" aria-labelledby="metrics-title">
+      <div class="section-head">
+        <p class="eyebrow" data-i18n="metrics.eyebrow">资源占用</p>
+        <h2 id="metrics-title" data-i18n="metrics.title">极小的体积与占用</h2>
+        <p data-i18n="metrics.lede">原生 Swift 构建，不含浏览器运行时，不引入额外的守护进程。</p>
+      </div>
+      <div class="metric-grid">
+        <article class="metric-card">
+          <div class="metric-value" data-metric-value="installer">— <span class="unit">MB</span></div>
+          <h3 data-i18n="metrics.installer.title">安装包体积</h3>
+          <p data-i18n="metrics.installer.desc">PKG 安装包约 — MB。</p>
+        </article>
+        <article class="metric-card">
+          <div class="metric-value" data-metric-value="disk">— <span class="unit">MB</span></div>
+          <h3 data-i18n="metrics.disk.title">安装后磁盘占用</h3>
+          <p data-i18n="metrics.disk.desc">安装到「应用程序」后约 — MB。</p>
+        </article>
+        <article class="metric-card">
+          <div class="metric-value" data-metric-value="memory">— <span class="unit">MB</span></div>
+          <h3 data-i18n="metrics.memory.title">运行内存占用</h3>
+          <p data-i18n="metrics.memory.desc">内存占用最低约 — MB（实测）</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="features container" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <p class="eyebrow" data-i18n="features.eyebrow">功能</p>
+        <h2 id="features-title" data-i18n="features.title">精简而完整</h2>
+        <p data-i18n="features.lede">按键与音频是两条独立通道，各司其职。</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></svg></span>
+          <h3 data-i18n="feature.voice.title">语音键即按即说</h3>
+          <p data-i18n="feature.voice.desc">语音键映射为 Fn，直接触发输入法的语音听写。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/></svg></span>
+          <h3 data-i18n="feature.mapping.title">按键映射</h3>
+          <p data-i18n="feature.mapping.desc">每个遥控器按键都可录制并映射为标准键盘键。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21"/></svg></span>
+          <h3 data-i18n="feature.disc.title">快捷圆盘</h3>
+          <p data-i18n="feature.disc.desc">四个方向与中心键分别绑定启动应用、快捷键、系统操作或网址。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 8.5h19M6 6.2h.01M8.5 6.2h.01M11 6.2h.01M6 14.5h5"/></svg></span>
+          <h3 data-i18n="feature.native.title">原生菜单栏工具</h3>
+          <p data-i18n="feature.native.desc">Swift 与 AppKit 构建，常驻菜单栏，支持开机自动启动。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12h2M6 7.5v9M9.5 4.5v15M13 8v8M16.5 5.5v13M20 10v4"/></svg></span>
+          <h3 data-i18n="feature.audio.title">按需启停音频</h3>
+          <p data-i18n="feature.audio.desc">语音开始时启动音频引擎，空闲三秒后释放，闲置不占用输出单元。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20 6v6c0 5-3.4 8.1-8 9.5-4.6-1.4-8-4.5-8-9.5V6l8-3.5Z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></svg></span>
+          <h3 data-i18n="feature.hid.title">不干扰系统</h3>
+          <p data-i18n="feature.hid.desc">非独占 HID 监听，保留音量键等系统原生行为。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="how container" id="how" aria-labelledby="how-title">
+      <div class="section-head">
+        <p class="eyebrow" data-i18n="how.eyebrow">工作方式</p>
+        <h2 id="how-title" data-i18n="how.title">两条独立通道</h2>
+      </div>
+      <div class="how-grid">
+        <article class="how-card">
+          <span class="how-index">01</span>
+          <h3 data-i18n="how.key.title">按键通道</h3>
+          <p data-i18n="how.key.body">语音键（F5）经映射成为 Fn，输入法开始听写；其余按键按配置转换为标准键盘键。</p>
+        </article>
+        <article class="how-card">
+          <span class="how-index">02</span>
+          <h3 data-i18n="how.audio.title">音频通道</h3>
+          <p data-i18n="how.audio.body">遥控器麦克风通过 BLE ATVV 送出 ADPCM 音频，解码为 PCM 后写入虚拟声卡，供输入法收音。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="requirements container" id="requirements">
+      <div class="notice-card">
+        <span class="notice-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span>
+        <div>
+          <h2 data-i18n="requirements.title">使用前提</h2>
+          <p><span data-i18n="requirements.body">需要 macOS 14 或更高版本、小米 RC003-MS / RC001-MS 遥控器，以及支持 Fn 触发与自定义麦克风的输入法。</span> <a class="text-link" href="https://github.com/Mr-XiaoLiang/PopMic#readme" target="_blank" rel="noopener noreferrer" data-i18n="requirements.readme">虚拟声卡配置见仓库 README</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-icon small"><img src="./assets/app-icon.svg" alt=""></span>
+        <div>
+          <strong>Pop Mic</strong>
+          <p data-i18n="footer.tagline">把蓝牙遥控器作为 Mac 的语音输入设备。</p>
+        </div>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Mr-XiaoLiang/PopMic" target="_blank" rel="noopener noreferrer" data-i18n="footer.github">GitHub 仓库</a>
+        <a href="https://github.com/Mr-XiaoLiang/PopMic/releases" target="_blank" rel="noopener noreferrer" data-i18n="download.all_releases">查看全部版本</a>
+        <a href="https://github.com/HD838A/remote-mic-app" target="_blank" rel="noopener noreferrer" data-i18n="footer.origin">派生自 HD838A/remote-mic-app</a>
+      </div>
+      <p class="footer-license" data-i18n="footer.license">以 GPL-3.0-only 开源</p>
+    </div>
+  </footer>
+</body>
+</html>

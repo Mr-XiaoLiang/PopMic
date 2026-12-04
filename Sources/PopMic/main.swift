@@ -69,16 +69,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
 
-        let settingsItem = NSMenuItem(title: "设置…", action: #selector(showStatus), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L("menu.settings"), action: #selector(showStatus), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let reconnectItem = NSMenuItem(title: "重新连接", action: #selector(reconnect), keyEquivalent: "")
+        let reconnectItem = NSMenuItem(title: L("menu.reconnect"), action: #selector(reconnect), keyEquivalent: "")
         reconnectItem.target = self
         menu.addItem(reconnectItem)
 
         let reapply = NSMenuItem(
-            title: "重新应用按键映射",
+            title: L("menu.reapply"),
             action: #selector(reapplyMapping),
             keyEquivalent: ""
         )
@@ -86,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(reapply)
 
         let lightweight = NSMenuItem(
-            title: "轻量模式",
+            title: L("menu.lightweight"),
             action: #selector(restartForLightweight),
             keyEquivalent: ""
         )
@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(lightweight)
 
         menu.addItem(NSMenuItem.separator())
-        let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: L("menu.quit"), action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
         return menu
@@ -151,10 +151,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
+        // Titles are refreshed on every open, so a language change in Settings
+        // takes effect without rebuilding the status item.
+        let localizedTitles: [(Selector, String)] = [
+            (#selector(showStatus), L("menu.settings")),
+            (#selector(reconnect), L("menu.reconnect")),
+            (#selector(reapplyMapping), L("menu.reapply")),
+            (#selector(restartForLightweight), L("menu.lightweight")),
+            (#selector(quit), L("menu.quit")),
+        ]
+        for (action, title) in localizedTitles {
+            if let item = menu.items.first(where: { $0.action == action }) {
+                item.title = title
+            }
+        }
+
         if let mappingItem = menu.items.first(where: { $0.action == #selector(reapplyMapping) }) {
             if let time = coordinator.lastMappingApplyTime {
                 let stamp = Self.applyTimeFormatter.string(from: time)
-                mappingItem.title = "重新应用按键映射（上次 \(stamp)）"
+                mappingItem.title = L("menu.reapply_with_time", [stamp])
                 mappingItem.image = NSImage(
                     systemSymbolName: coordinator.lastMappingApplySucceeded
                         ? "checkmark.circle"
@@ -162,7 +177,7 @@ extension AppDelegate: NSMenuDelegate {
                     accessibilityDescription: nil
                 )
             } else {
-                mappingItem.title = "重新应用按键映射"
+                mappingItem.title = L("menu.reapply")
                 mappingItem.image = nil
             }
         }
@@ -172,11 +187,11 @@ extension AppDelegate: NSMenuDelegate {
         }
         item.image = NSImage(
             systemSymbolName: hasOpenedWindow ? "circle" : "checkmark.circle.fill",
-            accessibilityDescription: hasOpenedWindow ? "非轻量" : "轻量"
+            accessibilityDescription: hasOpenedWindow ? L("menu.lightweight.off") : L("menu.lightweight.on")
         )
         item.toolTip = hasOpenedWindow
-            ? "已打开过设置窗口，SwiftUI 已载入。点击重启进程以释放内存。"
-            : "当前为轻量模式（未打开过设置窗口）。"
+            ? L("menu.lightweight.tooltip_off")
+            : L("menu.lightweight.tooltip_on")
     }
 }
 

@@ -19,6 +19,8 @@ enum RemoteKeyIcon {
     }
 }
 
+/// Group identifiers stay as stable Chinese strings so sorting and persistence
+/// are independent of the display language.
 private func targetPickerGroupOrder(_ group: String) -> Int {
     switch group {
     case "通用": return 0
@@ -37,6 +39,7 @@ struct TargetPickerSheet: View {
     let onSelect: (UInt16?) -> Void
     let onCancel: () -> Void
 
+    @ObservedObject private var localization = LocalizationSettings.shared
     @State private var recorder = ShortcutRecorder()
     @State private var isRecording = false
     @State private var hint: String?
@@ -52,14 +55,14 @@ struct TargetPickerSheet: View {
             HStack {
                 Label(remoteKey.displayName, systemImage: RemoteKeyIcon.name(for: remoteKey))
                     .font(.headline)
-                Text("映射为")
+                Text(L("picker.map_to"))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(isRecording ? "请按键盘…" : "录制按键") {
+                Button(isRecording ? L("picker.press_key") : L("picker.record_key")) {
                     startRecording()
                 }
                 .controlSize(.small)
-                Button("取消") {
+                Button(L("action.cancel")) {
                     recorder.cancel()
                     onCancel()
                 }
@@ -76,7 +79,7 @@ struct TargetPickerSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(groups, id: \.0) { group, targets in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(group)
+                            Text(L10n.groupName(group))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             LazyVGrid(
@@ -109,6 +112,7 @@ struct TargetPickerSheet: View {
         }
         .padding(20)
         .frame(width: 440, height: 520)
+        .id(localization.preference.rawValue)
     }
 
     private func startRecording() {
@@ -117,11 +121,11 @@ struct TargetPickerSheet: View {
         recorder.onRecorded = { recording in
             isRecording = false
             guard let usage = KeyboardTarget.hidUsageByKeyCode[recording.keyCode] else {
-                hint = "该按键暂不支持映射"
+                hint = L("picker.unsupported_key")
                 return
             }
             if !recording.modifiers.isEmpty {
-                hint = "改键值只支持单键；组合键请用返回键或系统操作"
+                hint = L("picker.single_key_only")
             }
             onSelect(usage)
         }
@@ -130,7 +134,7 @@ struct TargetPickerSheet: View {
         }
         if !recorder.start() {
             isRecording = false
-            hint = "无法录制：请授予辅助功能权限"
+            hint = L("picker.record_failed")
         }
     }
 }

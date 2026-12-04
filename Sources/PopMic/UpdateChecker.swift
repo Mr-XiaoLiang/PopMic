@@ -52,7 +52,7 @@ enum UpdateChecker {
                     result = .upToDate(currentVersion)
                 }
             } else {
-                result = .failed("无法解析版本信息")
+                result = .failed(L("error.parse_version"))
             }
             Task { @MainActor in completion(result) }
         }.resume()

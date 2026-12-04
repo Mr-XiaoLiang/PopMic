@@ -20,7 +20,34 @@ done
 APP_BUILD="$ROOT/.build/release/PopMic"
 APP="$ROOT/build/PopMic.app"
 PKG="$ROOT/build/PopMic.pkg"
-VERSION="1.0.1"
+# Version metadata is maintained in one place only: Resources/Info.plist.
+# CFBundleVersion encodes CFBundleShortVersionString as M_mm_pp, where the
+# minor and patch components occupy two digits: 1.0.2 -> 10002.
+INFO_PLIST="$ROOT/Resources/Info.plist"
+VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$INFO_PLIST")
+BUILD_NUMBER=$(plutil -extract CFBundleVersion raw -o - "$INFO_PLIST")
+
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "ERROR: CFBundleShortVersionString must be major.minor.patch, got $VERSION" >&2
+    exit 2
+fi
+
+V_MAJOR=${VERSION%%.*}
+V_REST=${VERSION#*.}
+V_MINOR=${V_REST%%.*}
+V_PATCH=${V_REST#*.}
+if (( 10#$V_MINOR > 99 || 10#$V_PATCH > 99 )); then
+    echo "ERROR: minor and patch components must be 0-99 for build number encoding, got $VERSION" >&2
+    exit 2
+fi
+
+EXPECTED_BUILD=$((10#$V_MAJOR * 10000 + 10#$V_MINOR * 100 + 10#$V_PATCH))
+
+if [[ "$BUILD_NUMBER" != "$EXPECTED_BUILD" ]]; then
+    echo "ERROR: CFBundleVersion $BUILD_NUMBER does not encode $VERSION (expected $EXPECTED_BUILD)." >&2
+    exit 2
+fi
+
 IDENTIFIER="com.popmic.app"
 
 echo "Building…"

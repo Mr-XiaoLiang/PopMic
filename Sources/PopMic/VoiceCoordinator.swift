@@ -4,9 +4,9 @@ import Foundation
 
 /// Coordinates BLE voice bridge, virtual audio output, and HID key mapping.
 final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeDelegate {
-    @Published private(set) var connectionText: String = "未连接"
+    @Published private(set) var connectionText = LocalizedMessage("common.status.stopped")
     @Published private(set) var isStreaming = false
-    @Published private(set) var audioStats: String = "音频: 0 批 / 0 样本"
+    @Published private(set) var audioStats = LocalizedMessage("diagnostics.audio.stats", arguments: ["0", "0"])
     @Published private(set) var audioDeviceUID: String {
         didSet { UserDefaults.standard.set(audioDeviceUID, forKey: Self.audioDeviceKey) }
     }
@@ -19,9 +19,9 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     @Published private(set) var keyMonitorEnabled: Bool {
         didSet { UserDefaults.standard.set(keyMonitorEnabled, forKey: Self.keyMonitorKey) }
     }
-    @Published private(set) var lastKeyEventText: String = "尚无按键事件"
-    @Published private(set) var lastGestureText: String = "—"
-    @Published private(set) var keyMonitorStatus: String = "未启动"
+    @Published private(set) var lastKeyEventText = LocalizedMessage("diagnostics.no_key_events")
+    @Published private(set) var lastGestureText = LocalizedMessage("common.dash")
+    @Published private(set) var keyMonitorStatus = LocalizedMessage("diagnostics.monitor.stopped")
     @Published private(set) var lastMappingApplyTime: Date?
     @Published private(set) var lastMappingApplySucceeded = false
     @Published private(set) var radialBindings: [QuickActionBinding] {
@@ -77,7 +77,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         keyMappings = Self.loadKeyMappings()
         super.init()
         audioOutput.onError = { [weak self] message in
-            self?.connectionText = "音频错误: \(message)"
+            self?.connectionText = LocalizedMessage("error.audio", arguments: [message])
         }
         quickMenu.onSelect = { [weak self] binding in
             guard let self else { return }
@@ -110,7 +110,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
                 // Passthrough: 0xF1 has no native event, so do nothing.
                 return
             }
-            self.lastKeyEventText = "返回 → \(KeyboardTarget.label(for: target))"
+            self.lastKeyEventText = LocalizedMessage("diagnostics.back_key", arguments: [KeyboardTarget.label(for: target)])
             QuickActionBinding.postKey(keyCode: keyCode, flags: [])
         }
         hidBackMonitor.start()
@@ -201,28 +201,33 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
             case .flagsChanged: typeName = "flags"
             default: typeName = "other"
             }
-            self?.lastKeyEventText =
-                "\(typeName) key=\(event.keyCode) flags=0x\(String(event.flags.rawValue, radix: 16))"
+            self?.lastKeyEventText = LocalizedMessage(
+                "common.raw",
+                arguments: ["\(typeName) key=\(event.keyCode) flags=0x\(String(event.flags.rawValue, radix: 16))"]
+            )
         }
         keyMonitor.onDoubleTap = { [weak self] keyCode in
-            self?.lastGestureText = "双击 key=\(keyCode)"
+            self?.lastGestureText = LocalizedMessage("diagnostics.double_tap", arguments: ["\(keyCode)"])
         }
         keyMonitor.onLongPress = { [weak self] keyCode in
-            self?.lastGestureText = "长按 key=\(keyCode)"
+            self?.lastGestureText = LocalizedMessage("diagnostics.long_press", arguments: ["\(keyCode)"])
         }
         keyMonitor.onSystemDefined = { [weak self] keyType, data1 in
-            self?.lastKeyEventText = "systemDefined keyType=\(keyType) data1=0x\(String(data1, radix: 16))"
+            self?.lastKeyEventText = LocalizedMessage(
+                "common.raw",
+                arguments: ["systemDefined keyType=\(keyType) data1=0x\(String(data1, radix: 16))"]
+            )
         }
         if keyMonitorEnabled {
             let started = keyMonitor.start()
             if started {
-                keyMonitorStatus = "运行中 (session tap)"
+                keyMonitorStatus = LocalizedMessage("diagnostics.monitor.running")
             } else {
-                keyMonitorStatus = "启动失败: \(keyMonitor.lastFailureReason ?? "未知")"
+                keyMonitorStatus = LocalizedMessage("diagnostics.monitor.failed")
             }
         } else {
             keyMonitor.stop()
-            keyMonitorStatus = "已关闭"
+            keyMonitorStatus = LocalizedMessage("diagnostics.monitor.disabled")
         }
     }
 
@@ -294,7 +299,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         shortcutRecorder.onRecorded = onRecord
         shortcutRecorder.onCancelled = onCancel
         if !shortcutRecorder.start() {
-            connectionText = "无法录制快捷键：请授予输入监控权限"
+            connectionText = LocalizedMessage("error.record_shortcut")
             onCancel()
         }
     }
@@ -357,7 +362,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
             lastMappingApplyTime = Date()
             lastMappingApplySucceeded = ok
             if !ok {
-                connectionText = "映射失败：请授予输入监控权限并重启"
+                connectionText = LocalizedMessage("error.mapping")
             }
             let summary = keyMappings
                 .map { "\($0.remote.displayName) → \(KeyboardTarget.label(for: $0.targetUsage))" }
@@ -466,7 +471,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     // MARK: - XiaomiBluetoothBridgeDelegate
 
     func bluetoothBridge(_ bridge: XiaomiBluetoothBridge, didChange state: BluetoothBridgeState) {
-        DispatchQueue.main.async { self.connectionText = state.message.text }
+        DispatchQueue.main.async { self.connectionText = state.message }
     }
 
     func bluetoothBridgeDidStartVoice(_ bridge: XiaomiBluetoothBridge) {
@@ -496,7 +501,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         if audioBatches == 1 || audioBatches % 100 == 0 {
             let batches = audioBatches
             let total = audioSampleCount
-            DispatchQueue.main.async { self.audioStats = "音频: \(batches) 批 / \(total) 样本" }
+            DispatchQueue.main.async { self.audioStats = LocalizedMessage("diagnostics.audio.stats", arguments: ["\(batches)", "\(total)"]) }
         }
     }
 

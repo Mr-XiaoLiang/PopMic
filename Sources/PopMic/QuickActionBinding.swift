@@ -15,12 +15,12 @@ enum QuickActionKind: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .none: return "无"
-        case .appSwitcher: return "应用切换器"
-        case .launchApp: return "启动 App"
-        case .keyShortcut: return "键盘快捷键"
-        case .systemAction: return "系统操作"
-        case .openURL: return "打开网址"
+        case .none: return L("action.none")
+        case .appSwitcher: return L("action.app_switcher")
+        case .launchApp: return L("action.launch_app")
+        case .keyShortcut: return L("action.key_shortcut")
+        case .systemAction: return L("action.system_action")
+        case .openURL: return L("action.open_url")
         }
     }
 }
@@ -56,19 +56,19 @@ enum SystemActionKind: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .none: return "无"
-        case .f1: return "F1 屏幕亮度 −"
-        case .f2: return "F2 屏幕亮度 +"
-        case .f3: return "F3 调度中心"
-        case .f4: return "F4 启动台"
-        case .f5: return "F5 键盘亮度 −"
-        case .f6: return "F6 键盘亮度 +"
-        case .f7: return "F7 上一曲"
-        case .f8: return "F8 播放 / 暂停"
-        case .f9: return "F9 下一曲"
-        case .f10: return "F10 静音"
-        case .f11: return "F11 显示桌面"
-        case .f12: return "F12 音量 +"
+        case .none: return L("action.none")
+        case .f1: return L("system.f1")
+        case .f2: return L("system.f2")
+        case .f3: return L("system.f3")
+        case .f4: return L("system.f4")
+        case .f5: return L("system.f5")
+        case .f6: return L("system.f6")
+        case .f7: return L("system.f7")
+        case .f8: return L("system.f8")
+        case .f9: return L("system.f9")
+        case .f10: return L("system.f10")
+        case .f11: return L("system.f11")
+        case .f12: return L("system.f12")
         }
     }
 
@@ -118,17 +118,17 @@ struct QuickActionBinding: Codable, Equatable {
     var title: String {
         switch kind {
         case .none:
-            return "无"
+            return L("action.none")
         case .appSwitcher:
-            return "应用切换器"
+            return L("action.app_switcher")
         case .launchApp:
             return appDisplayName
         case .keyShortcut:
-            return keyLabel.isEmpty ? "未录制" : keyLabel
+            return keyLabel.isEmpty ? L("shortcuts.not_recorded") : keyLabel
         case .systemAction:
             return systemAction.title
         case .openURL:
-            return urlString.isEmpty ? "未设置网址" : urlString
+            return urlString.isEmpty ? L("binding.no_url") : urlString
         }
     }
 
@@ -147,7 +147,7 @@ struct QuickActionBinding: Codable, Equatable {
     /// The filename is not authoritative: bundles can set CFBundleDisplayName
     /// and ship localized InfoPlist.strings (e.g. zh_CN.lproj).
     var appDisplayName: String {
-        guard !appPath.isEmpty else { return "未选择 App" }
+        guard !appPath.isEmpty else { return L("binding.no_app") }
         let bundle = Bundle(path: appPath)
         let localized = bundle?.localizedInfoDictionary
         if let name = (localized?["CFBundleDisplayName"] as? String)

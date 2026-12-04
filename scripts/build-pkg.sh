@@ -37,11 +37,14 @@ exit 0
 POSTINSTALL
 chmod +x "$SCRIPTS_DIR/postinstall"
 
+# Version metadata lives in Resources/Info.plist only; both installers read it.
+VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$ROOT/Resources/Info.plist")
+
 pkgbuild \
     --root "$PKG_ROOT" \
     --scripts "$SCRIPTS_DIR" \
     --identifier "com.popmic.drivers" \
-    --version "1.0.1" \
+    --version "$VERSION" \
     --install-location "/" \
     "$OUTPUT"
 

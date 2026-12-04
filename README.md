@@ -33,6 +33,15 @@
 
 > ad-hoc 签名每次重新编译都会改变 CDHash，TCC 可能把新构建当成新 App 而要求重新授权。配置固定签名后可避免。
 
+## 版本规则
+
+版本信息只在 `Resources/Info.plist` 维护，脚本与网页不另写版本号：
+
+- `CFBundleShortVersionString`：对外版本名，例如 `1.0.2`；
+- `CFBundleVersion`：构建号，按 `主版本_次版本_修订号` 编码，次版本与修订号各占两位（取值 0–99），例如 `1.0.2` → `10002`。
+
+`scripts/package.sh` 读取这两个字段并校验编码关系，同时把版本名作为 `build/PopMic.pkg` 的版本；`scripts/build-pkg.sh` 从同一文件读取版本名生成 `build/PopMicDrivers.pkg`。App 内「当前版本」与检查更新也读取 `CFBundleShortVersionString`。网页不保存版本号，下载按钮实时读取 GitHub Release，因此发布时使用 `V1.0.2` 形式的标签。
+
 ## 驱动安装
 
 虚拟声卡驱动通过独立 PKG 安装：

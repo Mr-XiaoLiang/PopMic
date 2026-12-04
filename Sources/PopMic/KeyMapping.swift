@@ -27,17 +27,17 @@ enum RemoteKey: String, CaseIterable, Identifiable, Codable {
 
     var displayName: String {
         switch self {
-        case .power: return "电源"
-        case .up: return "上"
-        case .left: return "左"
-        case .ok: return "确定"
-        case .right: return "右"
-        case .down: return "下"
-        case .back: return "返回"
-        case .home: return "主页"
-        case .menu: return "菜单"
+        case .power: return L("remote.power")
+        case .up: return L("remote.up")
+        case .left: return L("remote.left")
+        case .ok: return L("remote.ok")
+        case .right: return L("remote.right")
+        case .down: return L("remote.down")
+        case .back: return L("remote.back")
+        case .home: return L("remote.home")
+        case .menu: return L("remote.menu")
         case .tv: return "TV"
-        case .voice: return "语音"
+        case .voice: return L("remote.voice")
         }
     }
 
@@ -55,10 +55,12 @@ struct KeyboardTarget: Identifiable, Equatable {
     var id: String { "\(usage ?? 0xFFFF)-\(label)" }
     var isPassthrough: Bool { usage == nil }
 
-    static let passthrough = KeyboardTarget(usage: nil, label: "保持原样", group: "通用")
+    static var passthrough: KeyboardTarget {
+        KeyboardTarget(usage: nil, label: L("target.passthrough"), group: "通用")
+    }
     static let fn = KeyboardTarget(usage: 0x0300, label: "Fn", group: "通用") // placeholder; mapped specially
 
-    static let all: [KeyboardTarget] = {
+    static var all: [KeyboardTarget] {
         var items: [KeyboardTarget] = [passthrough]
         items += [
             KeyboardTarget(usage: 0x29, label: "Esc", group: "特殊"),
@@ -93,12 +95,12 @@ struct KeyboardTarget: Identifiable, Equatable {
             items.append(KeyboardTarget(usage: UInt16(0x3A + index), label: "F\(index + 1)", group: "功能键"))
         }
         return items
-    }()
+    }
 
     static func label(for usage: UInt16?) -> String {
-        guard let usage else { return "保持原样" }
+        guard let usage else { return L("target.passthrough") }
         // F20 is reserved for opening the radial disc, not a user-facing key.
-        if usage == 0x6F { return "快捷圆盘" }
+        if usage == 0x6F { return L("target.quick_disc") }
         return all.first { $0.usage == usage && !$0.isPassthrough }?.label ?? "0x\(String(usage, radix: 16))"
     }
 
