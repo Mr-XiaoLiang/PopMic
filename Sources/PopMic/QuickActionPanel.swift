@@ -1,11 +1,22 @@
 import AppKit
+import CoreGraphics
 import SwiftUI
 
 /// A radial disc triggered by the remote power key.
-/// Each of the four directions holds its own binding. Arrow keys fire the
-/// matching direction immediately; clicking a sector does the same.
+///
+/// The disc is an overlay, not a window: it never becomes key and never
+/// activates PopMic, so the frontmost app keeps its text insertion point.
+/// That is what lets a bound shortcut such as Command-Return reach the
+/// message field the user was typing in.
+///
+/// While the disc is visible, a short-lived consuming event tap takes over
+/// the bare arrow keys, Return and Escape. Without it those keys would fall
+/// through to the app underneath and move the caret or change a selection in
+/// addition to firing the bound action.
 final class QuickActionPanelController {
     private var panel: NSPanel?
+    private var bindings: [QuickActionBinding] = []
+    private let keyTap = DiscKeyTap()
     private(set) var isVisible = false
     var onSelect: ((QuickActionBinding) -> Void)?
 
@@ -14,7 +25,8 @@ final class QuickActionPanelController {
     }
 
     func show(bindings: [QuickActionBinding]) {
-        panel = nil
+        self.bindings = bindings
+        panel?.orderOut(nil)
         let panel = makePanel(bindings: bindings)
         self.panel = panel
         let screen = NSScreen.screens.first {
@@ -27,17 +39,32 @@ final class QuickActionPanelController {
                 y: visible.midY - size.height / 2
             ))
         }
-        panel.makeKeyAndOrderFront(nil)
-        // Activating is required for SwiftUI to receive arrow-key presses.
-        // The app-switcher path restores the previous frontmost app before
-        // posting Command-Tab, so this does not break the session.
-        NSApp.activate(ignoringOtherApps: true)
+        // orderFrontRegardless shows the panel without making it key or
+        // activating PopMic. makeKeyAndOrderFront / NSApp.activate would move
+        // the keyboard focus away from the app we are about to send keys to.
+        panel.orderFrontRegardless()
         isVisible = true
+        keyTap.onDirection = { [weak self] index in self?.fire(index) }
+        keyTap.onDismiss = { [weak self] in self?.hide() }
+        keyTap.start()
     }
 
     func hide() {
+        keyTap.stop()
         panel?.orderOut(nil)
+        panel = nil
         isVisible = false
+    }
+
+    /// Mouse clicks and the event tap both land here, so a bound action always
+    /// dismisses the disc before its synthetic keystrokes are posted.
+    private func fire(_ index: Int) {
+        guard bindings.indices.contains(index) else { return }
+        let binding = bindings[index]
+        // Unconfigured slots do nothing; keep the disc open.
+        guard binding.isConfigured else { return }
+        hide()
+        onSelect?(binding)
     }
 
     private func makePanel(bindings: [QuickActionBinding]) -> NSPanel {
@@ -45,16 +72,12 @@ final class QuickActionPanelController {
         let size = NSSize(width: 460, height: 460)
         let view = RadialDiscView(
             bindings: bindings,
-            onSelect: { [weak self] binding in
-                self?.hide()
-                self?.onSelect?(binding)
-            },
+            onSelectIndex: { [weak self] index in self?.fire(index) },
             onDismiss: { [weak self] in self?.hide() }
         )
         let hosting = NSHostingView(rootView: view)
         hosting.frame = NSRect(origin: .zero, size: size)
-        // Suppress the AppKit focus ring as well; otherwise the focusable
-        // SwiftUI tree can draw a blue ring around the enlarged canvas.
+        // The disc never takes keyboard focus; no AppKit focus ring either.
         hosting.focusRingType = .none
         let panel = QuickActionPanel(
             contentRect: NSRect(origin: .zero, size: size),
@@ -75,19 +98,186 @@ final class QuickActionPanelController {
     }
 }
 
-/// NSPanel subclass that can take keyboard focus.
+/// Consumes the disc's navigation keys only while the disc is visible.
+/// Installed on a dedicated run loop: a stalled tap callback would otherwise
+/// block system-wide keyboard input.
+private final class DiscKeyTap {
+    private let upKey: CGKeyCode = 126
+    private let rightKey: CGKeyCode = 124
+    private let downKey: CGKeyCode = 125
+    private let leftKey: CGKeyCode = 123
+    private let returnKey: CGKeyCode = 36
+    private let escapeKey: CGKeyCode = 53
+    /// Genuine user modifiers. Fn / NumericPad are intrinsic to arrow keys on
+    /// a real keyboard and must not stop us from consuming them.
+    private static let userModifiers: CGEventFlags = [
+        .maskCommand, .maskAlternate, .maskControl, .maskShift
+    ]
+
+    var onDirection: ((Int) -> Void)?
+    var onDismiss: (() -> Void)?
+
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var thread: Thread?
+    private var runLoop: CFRunLoop?
+    /// Swallowed keyDowns, so the matching keyUp is swallowed too.
+    private var consumed: Set<UInt16> = []
+    private let lock = NSLock()
+
+    func start() {
+        guard tap == nil else { return }
+        var mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        mask |= CGEventMask(1 << CGEventType.keyUp.rawValue)
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: discTapCallback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else {
+            let reason = CGPreflightListenEventAccess()
+                ? "tap_create_failed"
+                : "input_monitoring_not_granted"
+            AppLogger.shared.write("DISC KEY TAP disabled reason=\(reason)")
+            return
+        }
+        self.tap = tap
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            CFMachPortInvalidate(tap)
+            self.tap = nil
+            AppLogger.shared.write("DISC KEY TAP runloop_source_failed")
+            return
+        }
+        self.source = source
+        // Wait until the tap is live: otherwise the first arrow press after
+        // showing the disc would leak into the app underneath.
+        let ready = DispatchSemaphore(value: 0)
+        let thread = Thread { [weak self] in
+            guard let self else { return }
+            self.runLoop = CFRunLoopGetCurrent()
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            ready.signal()
+            let timer = CFRunLoopTimerCreateWithHandler(
+                kCFAllocatorDefault,
+                CFAbsoluteTimeGetCurrent() + 3600,
+                3600,
+                0, 0
+            ) { _ in }
+            CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .commonModes)
+            CFRunLoopRun()
+        }
+        thread.name = "popmic.disctap"
+        thread.qualityOfService = .userInteractive
+        self.thread = thread
+        thread.start()
+        _ = ready.wait(timeout: .now() + 1)
+    }
+
+    func stop() {
+        if let runLoop {
+            CFRunLoopStop(runLoop)
+            CFRunLoopWakeUp(runLoop)
+        }
+        runLoop = nil
+        thread = nil
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        tap = nil
+        source = nil
+        lock.lock()
+        consumed.removeAll()
+        lock.unlock()
+    }
+
+    deinit { stop() }
+
+    fileprivate func reenable() {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+    }
+
+    fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let pass = Unmanaged.passUnretained(event)
+        // Bound shortcuts are synthesized after the disc closes; they must
+        // reach the target app untouched.
+        if event.getIntegerValueField(.eventSourceUserData) == QuickActionBinding.syntheticMarker {
+            return pass
+        }
+        let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        switch type {
+        case .keyUp:
+            lock.lock()
+            let wasConsumed = consumed.remove(code) != nil
+            lock.unlock()
+            return wasConsumed ? nil : pass
+        case .keyDown:
+            // Modified arrows (Command-Left, Shift-Up, ...) belong to the app
+            // underneath; auto-repeat must not fire the action repeatedly.
+            guard event.flags.intersection(Self.userModifiers).isEmpty,
+                  event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
+                return pass
+            }
+            let index: Int
+            switch code {
+            case upKey: index = 0
+            case rightKey: index = 1
+            case downKey: index = 2
+            case leftKey: index = 3
+            case returnKey: index = 4
+            case escapeKey:
+                markConsumed(code)
+                DispatchQueue.main.async { [weak self] in self?.onDismiss?() }
+                return nil
+            default:
+                return pass
+            }
+            markConsumed(code)
+            DispatchQueue.main.async { [weak self] in self?.onDirection?(index) }
+            return nil
+        default:
+            return pass
+        }
+    }
+
+    private func markConsumed(_ code: UInt16) {
+        lock.lock()
+        consumed.insert(code)
+        lock.unlock()
+    }
+}
+
+private func discTapCallback(
+    proxy: CGEventTapProxy,
+    type: CGEventType,
+    event: CGEvent,
+    userInfo: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+    guard let userInfo else { return Unmanaged.passUnretained(event) }
+    let tap = Unmanaged<DiscKeyTap>.fromOpaque(userInfo).takeUnretainedValue()
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        tap.reenable()
+        return Unmanaged.passUnretained(event)
+    }
+    return tap.handle(type: type, event: event)
+}
+
+/// NSPanel subclass that deliberately refuses keyboard focus.
 final class QuickActionPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
 
 /// Four-sector disc. Sector 0 = top, 1 = right, 2 = bottom, 3 = left.
+/// Keyboard input is handled by the controller's event tap, not by SwiftUI
+/// focus, so this view stays presentational and clickable.
 struct RadialDiscView: View {
     let bindings: [QuickActionBinding]
-    let onSelect: (QuickActionBinding) -> Void
+    let onSelectIndex: (Int) -> Void
     let onDismiss: () -> Void
-
-    @FocusState private var focused: Bool
 
     private let canvasSize: CGFloat = 460
     private let diameter: CGFloat = 340
@@ -117,23 +307,6 @@ struct RadialDiscView: View {
             DragGesture(minimumDistance: 0)
                 .onEnded { value in handleClick(at: value.location) }
         )
-        .focusable()
-        .focusEffectDisabled()
-        .focused($focused)
-        .onAppear { focused = true }
-        .onKeyPress(.upArrow) { fire(0); return .handled }
-        .onKeyPress(.rightArrow) { fire(1); return .handled }
-        .onKeyPress(.downArrow) { fire(2); return .handled }
-        .onKeyPress(.leftArrow) { fire(3); return .handled }
-        .onKeyPress(.return) { fire(centerIndex); return .handled }
-        .onKeyPress(.escape) { onDismiss(); return .handled }
-    }
-
-    private func fire(_ index: Int) {
-        guard bindings.indices.contains(index) else { return }
-        let binding = bindings[index]
-        // Unconfigured slots do nothing; keep the disc open.
-        if binding.isConfigured { onSelect(binding) }
     }
 
     private func handleClick(at location: CGPoint) {
@@ -141,7 +314,7 @@ struct RadialDiscView: View {
         let dy = location.y - canvasSize / 2
         let distance = sqrt(dx * dx + dy * dy)
         if distance <= hubRadius {
-            fire(centerIndex) // center button
+            onSelectIndex(centerIndex) // center button
             return
         }
         guard distance <= diameter / 2 else { onDismiss(); return }
@@ -152,7 +325,7 @@ struct RadialDiscView: View {
         else if degrees < 135 { index = 2 }
         else if degrees < 225 { index = 3 }
         else { index = 0 }
-        fire(index)
+        onSelectIndex(index)
     }
 
     private var discBackground: some View {

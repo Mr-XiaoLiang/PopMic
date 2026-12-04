@@ -323,17 +323,38 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
 
     @MainActor
     private func performBinding(_ binding: QuickActionBinding) {
-        if binding.kind == .appSwitcher {
-            // Return focus to the app the user was in, otherwise Command-Tab
-            // starts from PopMic and the switcher behaves unpredictably.
-            let target = frontmostBeforeDisc
-            target?.activate(options: [])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                AppSwitcherSession.shared.begin()
-            }
+        switch binding.kind {
+        case .keyShortcut, .systemAction, .appSwitcher:
+            performKeyboardBinding(binding)
+        default:
+            binding.perform()
+        }
+    }
+
+    /// Synthetic key events go to whatever window currently owns the keyboard.
+    /// The disc no longer steals focus, so normally the frontmost app is still
+    /// the one with the text field and the keys can be posted immediately. If
+    /// PopMic itself is frontmost (its settings window is open), hand focus
+    /// back to the app that was frontmost when the disc appeared and wait for
+    /// the switch before posting.
+    @MainActor
+    private func performKeyboardBinding(_ binding: QuickActionBinding) {
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        // An accessory app is not always reported as frontmost, so also check
+        // whether one of our own windows currently owns the keyboard.
+        let ownsKeyboard = NSApp.keyWindow != nil
+            || NSWorkspace.shared.frontmostApplication?.processIdentifier == selfPID
+        guard ownsKeyboard,
+              let target = frontmostBeforeDisc,
+              target.processIdentifier != selfPID,
+              !target.isTerminated else {
+            binding.perform()
             return
         }
-        binding.perform()
+        target.activate(options: [])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            MainActor.assumeIsolated { binding.perform() }
+        }
     }
 
     private func injectKey(_ code: CGKeyCode, flags: CGEventFlags) {
