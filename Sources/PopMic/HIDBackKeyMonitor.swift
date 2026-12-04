@@ -78,6 +78,7 @@ final class HIDBackKeyMonitor {
         }
         if pressed && !backWasPressed {
             backWasPressed = true
+            AppLogger.shared.write("HID BACK triggered usage=0xF1")
             DispatchQueue.main.async { self.onBackPressed?() }
         } else if !pressed {
             backWasPressed = false

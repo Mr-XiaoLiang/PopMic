@@ -1,27 +1,83 @@
 #!/bin/zsh
-# Builds and packages PopMic.app with an ad-hoc signature.
+# Builds PopMic.app, signs it, and packages it into a distributable PKG.
 #
-# TCC (Bluetooth / Input Monitoring / Accessibility) tracks permissions per
-# signed bundle. Running the raw binary from .build/ is why no authorization
-# entry appears in System Settings — always launch the .app.
+# Usage:
+#   scripts/package.sh            # build + app + pkg
+#   scripts/package.sh --app-only # build + app only (no pkg)
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
 cd "$ROOT"
 
-CONFIG="${1:-release}"
-APP="$ROOT/PopMic.app"
+APP_ONLY=0
+for arg in "$@"; do
+    case "$arg" in
+        --app-only) APP_ONLY=1 ;;
+        *) echo "Unknown argument: $arg" >&2; exit 2 ;;
+    esac
+done
 
-echo "Building ($CONFIG)..."
-xcrun swift build --disable-keychain --disable-sandbox -c "$CONFIG"
+APP_BUILD="$ROOT/.build/release/PopMic"
+APP="$ROOT/build/PopMic.app"
+PKG="$ROOT/build/PopMic.pkg"
+VERSION="1.0.0"
+IDENTIFIER="com.popmic.app"
 
+echo "Building…"
+xcrun swift build --disable-keychain --disable-sandbox -c release
+
+echo "Packaging app…"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$ROOT/.build/$CONFIG/PopMic" "$APP/Contents/MacOS/"
+cp "$APP_BUILD" "$APP/Contents/MacOS/"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/"
 
-# Ad-hoc sign so TCC can bind permissions to the bundle.
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+# Compile the Icon Composer .icon into Assets.car (Liquid Glass) plus a flat
+# .icns fallback for macOS 15 and earlier. actool produces both.
+ICON_OUT="$ROOT/build/icon-out"
+rm -rf "$ICON_OUT"
+mkdir -p "$ICON_OUT"
+xcrun actool "$ROOT/Resources/AppIcon.icon" \
+    --compile "$ICON_OUT" \
+    --platform macosx \
+    --minimum-deployment-target 14.0 \
+    --app-icon AppIcon \
+    --output-partial-info-plist "$ICON_OUT/partial.plist" >/dev/null
+cp "$ICON_OUT/Assets.car" "$APP/Contents/Resources/"
+cp "$ICON_OUT/AppIcon.icns" "$APP/Contents/Resources/"
 
-echo "Packaged: $APP"
-codesign -dv "$APP" 2>&1 | head -3
+cp "$ROOT/Resources/StatusIconTemplate.png" "$APP/Contents/Resources/"
+cp "$ROOT/Resources/StatusIconTemplate@2x.png" "$APP/Contents/Resources/"
+cp "$ROOT/Resources/StatusIconTemplate@3x.png" "$APP/Contents/Resources/"
+
+codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+echo "App: $APP"
+
+if [[ "$APP_ONLY" == "1" ]]; then
+    exit 0
+fi
+
+echo "Building PKG…"
+rm -rf "$ROOT/build/pkg-root" "$ROOT/build/pkg-scripts"
+mkdir -p "$ROOT/build/pkg-root/Applications" "$ROOT/build/pkg-scripts"
+cp -R "$APP" "$ROOT/build/pkg-root/Applications/"
+
+cat > "$ROOT/build/pkg-scripts/postinstall" <<'POSTINSTALL'
+#!/bin/sh
+set -e
+# Refresh Launch Services so the new icon is picked up.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+  -f "/Applications/PopMic.app" 2>/dev/null || true
+exit 0
+POSTINSTALL
+chmod +x "$ROOT/build/pkg-scripts/postinstall"
+
+pkgbuild \
+    --root "$ROOT/build/pkg-root" \
+    --scripts "$ROOT/build/pkg-scripts" \
+    --identifier "$IDENTIFIER" \
+    --version "$VERSION" \
+    --install-location "/" \
+    "$PKG"
+
+echo "PKG: $PKG"

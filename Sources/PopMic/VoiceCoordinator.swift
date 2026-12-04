@@ -22,9 +22,11 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     @Published private(set) var lastKeyEventText: String = "尚无按键事件"
     @Published private(set) var lastGestureText: String = "—"
     @Published private(set) var keyMonitorStatus: String = "未启动"
-    @Published private(set) var mappingDiagnostics: String = "—"
     @Published private(set) var radialBindings: [QuickActionBinding] {
         didSet { persistBindings() }
+    }
+    @Published private(set) var keyMappings: [KeyMapping] {
+        didSet { persistKeyMappings() }
     }
 
     private static let audioDeviceKey = "popmic.audioDeviceUID"
@@ -32,13 +34,13 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     private static let quickMenuKey = "popmic.quickMenuEnabled"
     private static let keyMonitorKey = "popmic.keyMonitorEnabled"
     private static let radialKey = "popmic.radialBindings"
+    private static let keyMappingsKey = "popmic.keyMappings"
     private static let deviceIdentifierKey = "popmic.deviceIdentifier"
     private static let defaultAudioUID = "MiRemoteV2ch_UID"
 
     private let audioOutput = VirtualAudioOutput()
     private var bridge: XiaomiBluetoothBridge?
-    private let voiceMapper = RemoteVoiceFunctionMapper()
-    private var isVoiceActive = false
+    private let keyMappingEngine = KeyMappingEngine()
     private var audioBatches = 0
     private var audioSampleCount = 0
     private let powerHotKey = PowerKeyHotKey()
@@ -62,12 +64,15 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         } else {
             quickMenuEnabled = UserDefaults.standard.bool(forKey: Self.quickMenuKey)
         }
+        // Off by default: a global event tap for every keystroke is the largest
+        // CPU cost while idle. The user enables it from Diagnostics when needed.
         if UserDefaults.standard.object(forKey: Self.keyMonitorKey) == nil {
-            keyMonitorEnabled = true
+            keyMonitorEnabled = false
         } else {
             keyMonitorEnabled = UserDefaults.standard.bool(forKey: Self.keyMonitorKey)
         }
         radialBindings = Self.loadBindings()
+        keyMappings = Self.loadKeyMappings()
         super.init()
         audioOutput.onError = { [weak self] message in
             self?.connectionText = "音频错误: \(message)"
@@ -91,11 +96,20 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         requestPermissionsIfNeeded()
     }
 
+
     private func configureHIDBackMonitor() {
         hidBackMonitor.onBackPressed = { [weak self] in
-            self?.lastKeyEventText = "HID back (0xF1) pressed → Backspace"
-            // macOS has no native event for 0xF1, so emit Backspace here.
-            QuickActionBinding.postKey(keyCode: 51, flags: [])
+            guard let self else { return }
+            let target = self.keyMappings.first { $0.remote == .back }?.targetUsage
+            self.writeDiagnosticLog(
+                "HID back fired (raw 0xF1) target=\(KeyboardTarget.label(for: target))"
+            )
+            guard let target, let keyCode = KeyboardTarget.keyCode(forHIDUsage: target) else {
+                // Passthrough: 0xF1 has no native event, so do nothing.
+                return
+            }
+            self.lastKeyEventText = "返回 → \(KeyboardTarget.label(for: target))"
+            QuickActionBinding.postKey(keyCode: keyCode, flags: [])
         }
         hidBackMonitor.start()
     }
@@ -133,6 +147,9 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     /// stale even though the system still reports "connected". Rebuild both.
     private func handleSystemWake() {
         AppLogger.shared.write("SYSTEM WAKE restoring mapping and bridge")
+        // A stale audio engine cannot survive sleep reliably; release it and
+        // let the next voice session start a fresh one.
+        audioOutput.suspend()
         if mappingEnabled {
             applyMapping()
         }
@@ -215,11 +232,6 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
 
     func setMappingEnabled(_ enabled: Bool) {
         mappingEnabled = enabled
-        applyMapping()
-    }
-
-    /// Manual retry, useful after granting permissions or reconnecting the remote.
-    func reapplyMapping() {
         applyMapping()
     }
 
@@ -321,25 +333,47 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
 
     private func applyMapping() {
         if mappingEnabled {
-            let ok = voiceMapper.apply(
-                suppressPowerKey: true,
-                neutralizeVoiceKey: false,
-                preservePowerKeyMapping: false,
-                mapBackKey: true,
-                mapTVToF20: true
-            )
+            let ok = keyMappingEngine.apply(keyMappings)
             if !ok {
                 connectionText = "映射失败：请授予输入监控权限并重启"
             }
-            mappingDiagnostics = voiceMapper.currentMappingSummary()
+            let summary = keyMappings
+                .map { "\($0.remote.displayName) → \(KeyboardTarget.label(for: $0.targetUsage))" }
+                .joined(separator: "\n")
             writeDiagnosticLog(
                 "applyMapping ok=\(ok) inputMonitor=\(KeyEventMonitor.inputMonitoringGranted) "
-                + "accessibility=\(AXIsProcessTrusted())\n\(mappingDiagnostics)"
+                + "accessibility=\(AXIsProcessTrusted())\n\(summary)"
             )
         } else {
-            voiceMapper.restore()
-            mappingDiagnostics = "已关闭"
+            keyMappingEngine.restore()
             writeDiagnosticLog("applyMapping disabled (restored)")
+        }
+    }
+
+    func setKeyMapping(_ mapping: KeyMapping) {
+        guard let index = keyMappings.firstIndex(where: { $0.remote == mapping.remote }) else { return }
+        var updated = keyMappings
+        updated[index] = mapping
+        keyMappings = updated
+        applyMapping()
+    }
+
+    private static func loadKeyMappings() -> [KeyMapping] {
+        if let data = UserDefaults.standard.data(forKey: Self.keyMappingsKey),
+           let decoded = try? JSONDecoder().decode([KeyMapping].self, from: data) {
+            // Merge with defaults so newly added remote keys get an entry.
+            var merged = decoded
+            for fallback in KeyMappingEngine.defaults() where !merged.contains(where: { $0.remote == fallback.remote }) {
+                merged.append(fallback)
+            }
+            return merged
+        }
+        return KeyMappingEngine.defaults()
+    }
+
+    private func persistKeyMappings() {
+        if let data = try? JSONEncoder().encode(keyMappings) {
+            UserDefaults.standard.set(data, forKey: Self.keyMappingsKey)
         }
     }
 
@@ -355,8 +389,6 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
             try? line.write(toFile: path, atomically: true, encoding: .utf8)
         }
     }
-
-    var mappingDiagnosticsPath: String { "/tmp/popmic-diagnostics.log" }
 
     private func startBridge() {
         let savedID = UserDefaults.standard.string(forKey: Self.deviceIdentifierKey)
@@ -401,7 +433,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         hidBackMonitor.stop()
         bridge?.stop()
         bridge = nil
-        if mappingEnabled { voiceMapper.restore() }
+        keyMappingEngine.restore()
     }
 
     // MARK: - XiaomiBluetoothBridgeDelegate
@@ -411,18 +443,22 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     }
 
     func bluetoothBridgeDidStartVoice(_ bridge: XiaomiBluetoothBridge) {
+        audioOutput.ensureRunning()
         DispatchQueue.main.async {
             self.isStreaming = true
-            self.isVoiceActive = true
             self.audioOutput.reset()
         }
     }
 
     func bluetoothBridgeDidStopVoice(_ bridge: XiaomiBluetoothBridge) {
-        // Keep draining in-flight PCM before marking idle.
+        // Keep draining in-flight PCM before marking idle, then release the
+        // audio engine so an idle app does not hold a running output unit.
         DispatchQueue.main.async {
             self.isStreaming = false
-            self.isVoiceActive = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, !self.isStreaming else { return }
+            self.audioOutput.suspend()
         }
     }
 

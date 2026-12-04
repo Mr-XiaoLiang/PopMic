@@ -25,77 +25,81 @@ enum QuickActionKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// Built-in system actions that do not need a recorded shortcut.
+/// System actions expressed as the standard F1-F12 function row.
+/// These are real keyboard keys, so macOS handles them natively.
 enum SystemActionKind: String, Codable, CaseIterable, Identifiable {
     case none
-    case missionControl
-    case appExpose
-    case showDesktop
-    case screenshot
-    case lockScreen
-    case sleep
-    case volumeUp
-    case volumeDown
-    case mute
-    case playPause
-    case nextTrack
-    case previousTrack
+    case f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12
 
     var id: String { rawValue }
 
-    /// Volume keys stay on the remote's native hardware buttons; they do not
-    /// need a radial slot. Keep the cases for decoding old data but hide them.
-    static var selectableCases: [SystemActionKind] {
-        allCases.filter { $0 != .volumeUp && $0 != .volumeDown && $0 != .mute }
+    static var selectableCases: [SystemActionKind] { allCases }
+
+    /// macOS virtual key code for F1-F12.
+    var keyCode: UInt16? {
+        switch self {
+        case .none: return nil
+        case .f1: return 122
+        case .f2: return 120
+        case .f3: return 99
+        case .f4: return 118
+        case .f5: return 96
+        case .f6: return 97
+        case .f7: return 98
+        case .f8: return 100
+        case .f9: return 101
+        case .f10: return 109
+        case .f11: return 103
+        case .f12: return 111
+        }
     }
 
     var title: String {
         switch self {
         case .none: return "无"
-        case .missionControl: return "调度中心"
-        case .appExpose: return "显示所有窗口"
-        case .showDesktop: return "显示桌面"
-        case .screenshot: return "截图"
-        case .lockScreen: return "锁定屏幕"
-        case .sleep: return "睡眠"
-        case .volumeUp: return "音量 +"
-        case .volumeDown: return "音量 −"
-        case .mute: return "静音"
-        case .playPause: return "播放 / 暂停"
-        case .nextTrack: return "下一曲"
-        case .previousTrack: return "上一曲"
+        case .f1: return "F1 屏幕亮度 −"
+        case .f2: return "F2 屏幕亮度 +"
+        case .f3: return "F3 调度中心"
+        case .f4: return "F4 启动台"
+        case .f5: return "F5 键盘亮度 −"
+        case .f6: return "F6 键盘亮度 +"
+        case .f7: return "F7 上一曲"
+        case .f8: return "F8 播放 / 暂停"
+        case .f9: return "F9 下一曲"
+        case .f10: return "F10 静音"
+        case .f11: return "F11 显示桌面"
+        case .f12: return "F12 音量 +"
         }
     }
 
     var systemImage: String {
         switch self {
         case .none: return "minus"
-        case .missionControl: return "rectangle.3.group"
-        case .appExpose: return "rectangle.split.3x1"
-        case .showDesktop: return "menubar.dock.rectangle"
-        case .screenshot: return "camera.viewfinder"
-        case .lockScreen: return "lock.fill"
-        case .sleep: return "moon.zzz.fill"
-        case .volumeUp: return "speaker.plus.fill"
-        case .volumeDown: return "speaker.minus.fill"
-        case .mute: return "speaker.slash.fill"
-        case .playPause: return "playpause.fill"
-        case .nextTrack: return "forward.fill"
-        case .previousTrack: return "backward.fill"
+        case .f1, .f2: return "sun.max"
+        case .f3: return "rectangle.3.group"
+        case .f4: return "square.grid.3x3"
+        case .f5, .f6: return "keyboard"
+        case .f7, .f9: return "forward.backward"
+        case .f8: return "playpause"
+        case .f10: return "speaker.slash"
+        case .f11: return "menubar.dock.rectangle"
+        case .f12: return "speaker.wave.3"
         }
     }
+}
 
-    /// Media keys are delivered as systemDefined events.
-    var mediaKeyType: Int? {
-        switch self {
-        case .volumeUp: return 0
-        case .volumeDown: return 1
-        case .mute: return 7
-        case .playPause: return 16
-        case .nextTrack: return 17
-        case .previousTrack: return 18
-        default: return nil
-        }
+extension SystemActionKind {
+    @MainActor
+    func perform() {
+        guard let keyCode else { return }
+        // Send the bare function key; macOS maps it according to the user's
+        // "Use F1, F2 as standard function keys" setting.
+        QuickActionBinding.postSymbolic(
+            keyCode: keyCode,
+            modifierFlags: [],
+            keyFlags: [],
+            modifierKeyCodes: []
+        )
     }
 }
 
@@ -261,78 +265,4 @@ struct QuickActionBinding: Codable, Equatable {
     static let syntheticMarker: Int64 = 0x504F_504D // 'POPM'
 }
 
-extension SystemActionKind {
-    @MainActor
-    func perform() {
-        if let mediaKeyType {
-            Self.postMediaKey(mediaKeyType)
-            return
-        }
-        switch self {
-        case .missionControl:
-            // Launching Mission Control directly is far more reliable than
-            // synthesizing Control-Up, which depends on the user's shortcut.
-            let path = "/System/Applications/Mission Control.app"
-            if FileManager.default.fileExists(atPath: path) {
-                NSWorkspace.shared.open(URL(fileURLWithPath: path))
-            } else {
-                Self.run("/usr/bin/open", ["-b", "com.apple.exposelauncher"])
-            }
-        case .appExpose:
-            // App Exposé has no launchable bundle; fall back to Control-Down.
-            QuickActionBinding.postSymbolic(
-                keyCode: 125,
-                modifierFlags: .maskControl,
-                keyFlags: [.maskSecondaryFn, .maskNumericPad],
-                modifierKeyCodes: [59]
-            )
-        case .showDesktop:
-            // Ask System Events to send F11 with the Fn layer, which is how
-            // "Show Desktop" is bound by default.
-            Self.run("/usr/bin/osascript", [
-                "-e",
-                "tell application \"System Events\" to key code 103 using {function down}",
-            ])
-        case .screenshot:
-            // screencapture writes a full-screen shot to the Desktop.
-            Self.run("/usr/sbin/screencapture", ["-x"])
-        case .lockScreen:
-            QuickActionBinding.postSymbolic(
-                keyCode: 12,
-                modifierFlags: [.maskControl, .maskCommand],
-                keyFlags: [],
-                modifierKeyCodes: [59, 55]
-            )
-        case .sleep:
-            Self.run("/usr/bin/pmset", ["sleepnow"])
-        default:
-            break
-        }
-    }
 
-    static func run(_ path: String, _ arguments: [String]) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        try? process.run()
-    }
-
-    static func postMediaKey(_ keyType: Int) {
-        for isDown in [true, false] {
-            let flags = (isDown ? 0xA : 0xB) << 16
-            let data1 = flags | keyType
-            guard let event = NSEvent.otherEvent(
-                with: .systemDefined,
-                location: .zero,
-                modifierFlags: [],
-                timestamp: 0,
-                windowNumber: 0,
-                context: nil,
-                subtype: 8,
-                data1: data1,
-                data2: -1
-            ) else { continue }
-            event.cgEvent?.post(tap: .cghidEventTap)
-        }
-    }
-}

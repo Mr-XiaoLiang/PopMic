@@ -86,6 +86,7 @@ struct RadialDiscView: View {
 
     @FocusState private var focused: Bool
 
+    private let canvasSize: CGFloat = 460
     private let diameter: CGFloat = 340
     private let labelRadius: CGFloat = 100
     private let hubRadius: CGFloat = 46
@@ -107,7 +108,7 @@ struct RadialDiscView: View {
             centerHub
             labels
         }
-        .frame(width: diameter, height: diameter)
+        .frame(width: canvasSize, height: canvasSize)
         .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -132,8 +133,8 @@ struct RadialDiscView: View {
     }
 
     private func handleClick(at location: CGPoint) {
-        let dx = location.x - diameter / 2
-        let dy = location.y - diameter / 2
+        let dx = location.x - canvasSize / 2
+        let dy = location.y - canvasSize / 2
         let distance = sqrt(dx * dx + dy * dy)
         if distance <= hubRadius {
             fire(centerIndex) // center button

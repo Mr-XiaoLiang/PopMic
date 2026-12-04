@@ -52,16 +52,39 @@ final class VirtualAudioOutput {
                 onError?("AudioUnitSetProperty failed: \(status)")
                 return
             }
-            do {
-                engine.prepare()
-                try engine.start()
-                RemoteMicTryPlayAudioPlayerNode(player)
-                configuredSuccess = true
-            } catch {
-                onError?("AVAudioEngine start failed: \(error.localizedDescription)")
-            }
+            // Configure only. The engine starts on demand when a voice session
+            // begins, which keeps an idle PopMic from holding an audio unit and
+            // its buffers alive.
+            engine.prepare()
+            configuredSuccess = true
         }
         return configuredSuccess
+    }
+
+    /// Starts the engine and player for an incoming voice session.
+    func ensureRunning() {
+        queue.async {
+            guard self.configured else { return }
+            if !self.engine.isRunning {
+                do {
+                    try self.engine.start()
+                } catch {
+                    self.onError?("AVAudioEngine start failed: \(error.localizedDescription)")
+                    return
+                }
+            }
+            if !self.player.isPlaying {
+                RemoteMicTryPlayAudioPlayerNode(self.player)
+            }
+        }
+    }
+
+    /// Stops the engine after a session drains, releasing its resources.
+    func suspend() {
+        queue.async {
+            self.player.stop()
+            if self.engine.isRunning { self.engine.stop() }
+        }
     }
 
     func enqueue(samples: [Int16]) {

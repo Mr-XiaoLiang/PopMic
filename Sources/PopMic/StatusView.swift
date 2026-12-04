@@ -4,6 +4,7 @@ struct StatusView: View {
     @ObservedObject var coordinator: VoiceCoordinator
     @ObservedObject var loginItem: LoginItemService
     @State private var recordingIndex: Int?
+    @State private var editingKey: RemoteKey?
 
     var body: some View {
         Form {
@@ -20,8 +21,24 @@ struct StatusView: View {
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                LabeledContent("输入监控", value: coordinator.inputMonitoringGranted ? "已授权" : "未授权")
+                LabeledContent("辅助功能", value: coordinator.accessibilityGranted ? "已授权" : "未授权")
+                if !coordinator.inputMonitoringGranted || !coordinator.accessibilityGranted {
+                    HStack {
+                        if !coordinator.inputMonitoringGranted {
+                            Button("打开输入监控设置") { coordinator.openInputMonitoringSettings() }
+                        }
+                        if !coordinator.accessibilityGranted {
+                            Button("打开辅助功能设置") { coordinator.openAccessibilitySettings() }
+                        }
+                    }
+                    .controlSize(.small)
+                    Text("按键映射与快捷键注入需要上述权限；授权后请重启 PopMic。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
-                Label("连接", systemImage: "antenna.radiowaves.left.and.right")
+                Label("连接与权限", systemImage: "antenna.radiowaves.left.and.right")
             }
 
             Section {
@@ -52,21 +69,44 @@ struct StatusView: View {
                     get: { coordinator.quickMenuEnabled },
                     set: { coordinator.setQuickMenuEnabled($0) }
                 ))
-                Text("当前映射：\(coordinator.mappingDiagnostics)")
-                    .font(.caption2)
-                    .monospaced()
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                HStack {
-                    Button("重新应用映射") { coordinator.reapplyMapping() }
-                        .controlSize(.small)
-                    Text(coordinator.mappingDiagnosticsPath)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .textSelection(.enabled)
-                }
             } header: {
                 Label("按键", systemImage: "keyboard")
+            }
+
+            Section {
+                ForEach(coordinator.keyMappings, id: \.remote) { mapping in
+                    Button {
+                        if mapping.remote != .voice { editingKey = mapping.remote }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: RemoteKeyIcon.name(for: mapping.remote))
+                                .frame(width: 18)
+                                .foregroundStyle(.secondary)
+                            Text(mapping.remote.displayName)
+                            Spacer()
+                            Text(mapping.remote == .voice
+                                 ? "Fn"
+                                 : KeyboardTarget.label(for: mapping.targetUsage))
+                                .foregroundStyle(.secondary)
+                            if mapping.remote != .voice {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(mapping.remote == .voice)
+                }
+                Button("恢复默认映射") {
+                    for mapping in KeyMappingEngine.defaults() {
+                        coordinator.setKeyMapping(mapping)
+                    }
+                }
+                .controlSize(.small)
+            } header: {
+                Label("按键映射", systemImage: "rectangle.grid.1x2")
             }
 
             if coordinator.quickMenuEnabled {
@@ -85,17 +125,6 @@ struct StatusView: View {
                     set: { coordinator.setKeyMonitorEnabled($0) }
                 ))
                 LabeledContent("监听状态", value: coordinator.keyMonitorStatus)
-                LabeledContent("输入监控", value: coordinator.inputMonitoringGranted ? "已授权" : "未授权")
-                LabeledContent("辅助功能", value: coordinator.accessibilityGranted ? "已授权" : "未授权")
-                HStack {
-                    if !coordinator.inputMonitoringGranted {
-                        Button("输入监控设置") { coordinator.openInputMonitoringSettings() }
-                    }
-                    if !coordinator.accessibilityGranted {
-                        Button("辅助功能设置") { coordinator.openAccessibilitySettings() }
-                    }
-                }
-                .controlSize(.small)
                 Text(coordinator.lastKeyEventText)
                     .font(.caption)
                     .monospaced()
@@ -103,6 +132,9 @@ struct StatusView: View {
                 Text(coordinator.lastGestureText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("仅用于排查；平时关闭可降低 CPU 占用。")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             } header: {
                 Label("诊断", systemImage: "stethoscope")
             }
@@ -135,7 +167,21 @@ struct StatusView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 500, height: 720)
+        .frame(width: 500, height: 760)
+        .sheet(item: $editingKey) { key in
+            TargetPickerSheet(
+                remoteKey: key,
+                current: coordinator.keyMappings.first { $0.remote == key }?.targetUsage,
+                onSelect: { usage in
+                    var mapping = coordinator.keyMappings.first { $0.remote == key }
+                        ?? KeyMapping(remote: key, targetUsage: nil)
+                    mapping.targetUsage = usage
+                    coordinator.setKeyMapping(mapping)
+                    editingKey = nil
+                },
+                onCancel: { editingKey = nil }
+            )
+        }
     }
 
     @ViewBuilder

@@ -13,7 +13,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.title = "🎤"
+        // Build a multi-representation image so Retina screens use the 2x/3x
+        // bitmap instead of upscaling the 1x one (which looked blurry).
+        let icon = NSImage(size: NSSize(width: 18, height: 18))
+        var loaded = false
+        for name in ["StatusIconTemplate", "StatusIconTemplate@2x", "StatusIconTemplate@3x"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+                  let data = try? Data(contentsOf: url),
+                  let rep = NSBitmapImageRep(data: data) else { continue }
+            rep.size = NSSize(width: 18, height: 18)
+            icon.addRepresentation(rep)
+            loaded = true
+        }
+        if loaded {
+            icon.isTemplate = true
+            item.button?.image = icon
+            item.button?.imageScaling = .scaleProportionallyDown
+        } else {
+            item.button?.title = "◉"
+        }
         item.menu = buildMenu()
         statusItem = item
 
