@@ -20,7 +20,7 @@ done
 APP_BUILD="$ROOT/.build/release/PopMic"
 APP="$ROOT/build/PopMic.app"
 PKG="$ROOT/build/PopMic.pkg"
-VERSION="1.0.0"
+VERSION="1.0.1"
 IDENTIFIER="com.popmic.app"
 
 echo "Building…"

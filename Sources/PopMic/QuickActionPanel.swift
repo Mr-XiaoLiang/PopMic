@@ -198,9 +198,23 @@ struct RadialDiscView: View {
     private var centerHub: some View {
         let binding = bindings.indices.contains(centerIndex) ? bindings[centerIndex] : .empty
         return VStack(spacing: 3) {
-            Image(systemName: binding.isConfigured ? binding.systemImage : "waveform")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.black.opacity(0.7))
+            if binding.isConfigured {
+                if let icon = binding.applicationIcon() {
+                    Image(nsImage: icon)
+                        .renderingMode(.original)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 24, height: 24)
+                } else {
+                    Image(systemName: binding.systemImage)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.black.opacity(0.7))
+                }
+            } else {
+                Image(systemName: "waveform")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.black.opacity(0.7))
+            }
             Text(binding.isConfigured ? binding.title : "PopMic")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.black.opacity(0.55))
@@ -216,17 +230,32 @@ struct RadialDiscView: View {
     private var labels: some View {
         ForEach(Array(bindings.prefix(4).enumerated()), id: \.offset) { index, binding in
             VStack(spacing: 6) {
-                Image(systemName: binding.systemImage)
-                    .font(.system(size: 22, weight: .semibold))
+                actionIcon(binding)
                 Text(binding.title)
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .foregroundStyle(.black.opacity(binding.isConfigured ? 0.78 : 0.35))
             }
             .frame(width: 96, height: 62)
-            .foregroundStyle(.black.opacity(binding.isConfigured ? 0.78 : 0.35))
             .offset(labelOffset(index: index))
             .allowsHitTesting(false)
+        }
+    }
+
+    /// Real App icons stay full-color; other actions use a tinted SF Symbol.
+    @ViewBuilder
+    private func actionIcon(_ binding: QuickActionBinding) -> some View {
+        if let icon = binding.applicationIcon() {
+            Image(nsImage: icon)
+                .renderingMode(.original)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 24, height: 24)
+        } else {
+            Image(systemName: binding.systemImage)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.black.opacity(binding.isConfigured ? 0.78 : 0.35))
         }
     }
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct StatusView: View {
@@ -5,6 +6,9 @@ struct StatusView: View {
     @ObservedObject var loginItem: LoginItemService
     @State private var recordingIndex: Int?
     @State private var editingKey: RemoteKey?
+    @State private var updateState: String = ""
+    @State private var isCheckingUpdate = false
+    @State private var availableUpdateURL: URL?
 
     var body: some View {
         Form {
@@ -171,6 +175,29 @@ struct StatusView: View {
             }
 
             Section {
+                LabeledContent("当前版本", value: UpdateChecker.currentVersion)
+                HStack {
+                    Button(isCheckingUpdate ? "检查中…" : "检查更新") {
+                        checkForUpdate()
+                    }
+                    .disabled(isCheckingUpdate)
+                    if availableUpdateURL != nil {
+                        Button("下载新版本") { openUpdatePage() }
+                    }
+                    Button("打开 GitHub 页面") { UpdateChecker.openRepositoryPage() }
+                        .controlSize(.small)
+                }
+                .controlSize(.small)
+                if !updateState.isEmpty {
+                    Text(updateState)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Label("关于", systemImage: "info.circle")
+            }
+
+            Section {
                 Text("在豆包输入法中将语音键设为 Fn，麦克风选为 MiRemoteV 2ch。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -224,9 +251,7 @@ struct StatusView: View {
                     .foregroundStyle(.secondary)
             case .launchApp:
                 HStack {
-                    Text(binding.appPath.isEmpty
-                        ? "未选择 App"
-                        : (binding.appPath as NSString).lastPathComponent)
+                    Text(binding.appDisplayName)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -277,6 +302,33 @@ struct StatusView: View {
             case .none:
                 EmptyView()
             }
+        }
+    }
+
+    private func checkForUpdate() {
+        isCheckingUpdate = true
+        updateState = ""
+        UpdateChecker.check { result in
+            isCheckingUpdate = false
+            switch result {
+            case .upToDate(let version):
+                availableUpdateURL = nil
+                updateState = "已是最新版本 \(version)。"
+            case .updateAvailable(let version, let pageURL, let downloadURL):
+                availableUpdateURL = downloadURL ?? pageURL
+                updateState = "发现新版本 \(version)，点「下载新版本」获取安装包。"
+            case .failed(let message):
+                availableUpdateURL = UpdateChecker.releasesURL
+                updateState = "检查失败：\(message)。可直接打开 GitHub 发布页查看。"
+            }
+        }
+    }
+
+    private func openUpdatePage() {
+        if let url = availableUpdateURL {
+            NSWorkspace.shared.open(url)
+        } else {
+            UpdateChecker.openReleasesPage()
         }
     }
 

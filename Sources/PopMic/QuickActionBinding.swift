@@ -122,7 +122,7 @@ struct QuickActionBinding: Codable, Equatable {
         case .appSwitcher:
             return "应用切换器"
         case .launchApp:
-            return appPath.isEmpty ? "未选择 App" : (appPath as NSString).lastPathComponent
+            return appDisplayName
         case .keyShortcut:
             return keyLabel.isEmpty ? "未录制" : keyLabel
         case .systemAction:
@@ -141,6 +141,34 @@ struct QuickActionBinding: Codable, Equatable {
         case .systemAction: return systemAction.systemImage
         case .openURL: return "link"
         }
+    }
+
+    /// The app's official display name, localized to the user's language.
+    /// The filename is not authoritative: bundles can set CFBundleDisplayName
+    /// and ship localized InfoPlist.strings (e.g. zh_CN.lproj).
+    var appDisplayName: String {
+        guard !appPath.isEmpty else { return "未选择 App" }
+        let bundle = Bundle(path: appPath)
+        let localized = bundle?.localizedInfoDictionary
+        if let name = (localized?["CFBundleDisplayName"] as? String)
+            ?? (localized?["CFBundleName"] as? String), !name.isEmpty {
+            return name
+        }
+        if let name = (bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String), !name.isEmpty {
+            return name
+        }
+        // Last resort for a bundle with no Info.plist (or a plain file).
+        return URL(fileURLWithPath: appPath).deletingPathExtension().lastPathComponent
+    }
+
+    /// The real application icon, when this binding launches an App.
+    /// NSWorkspace returns a full-color icon — it must be drawn as-is, not as
+    /// a tinted template, or it collapses into a solid square.
+    @MainActor
+    func applicationIcon() -> NSImage? {
+        guard kind == .launchApp, !appPath.isEmpty else { return nil }
+        return NSWorkspace.shared.icon(forFile: appPath)
     }
 
     var isConfigured: Bool {

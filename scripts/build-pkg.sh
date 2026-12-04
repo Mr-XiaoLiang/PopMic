@@ -41,7 +41,7 @@ pkgbuild \
     --root "$PKG_ROOT" \
     --scripts "$SCRIPTS_DIR" \
     --identifier "com.popmic.drivers" \
-    --version "1.0.0" \
+    --version "1.0.1" \
     --install-location "/" \
     "$OUTPUT"
 
