@@ -53,6 +53,9 @@ final class QuickActionPanelController {
         )
         let hosting = NSHostingView(rootView: view)
         hosting.frame = NSRect(origin: .zero, size: size)
+        // Suppress the AppKit focus ring as well; otherwise the focusable
+        // SwiftUI tree can draw a blue ring around the enlarged canvas.
+        hosting.focusRingType = .none
         let panel = QuickActionPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -115,6 +118,7 @@ struct RadialDiscView: View {
                 .onEnded { value in handleClick(at: value.location) }
         )
         .focusable()
+        .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
         .onKeyPress(.upArrow) { fire(0); return .handled }

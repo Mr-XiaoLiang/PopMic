@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let loginItem = LoginItemService()
     private var statusItem: NSStatusItem?
     private var window: NSWindow?
+    /// Whether the settings window has ever been opened in this process.
+    /// Opening it loads SwiftUI; a restart is the only way to release it.
+    private var hasOpenedWindow = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -32,7 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             item.button?.title = "◉"
         }
-        item.menu = buildMenu()
+        let menu = buildMenu()
+        menu.delegate = self
+        item.menu = menu
         statusItem = item
 
         NotificationCenter.default.addObserver(
@@ -63,14 +68,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: "设置…", action: #selector(showStatus), keyEquivalent: ",")
-        menu.addItem(withTitle: "重新连接", action: #selector(reconnect), keyEquivalent: "")
+
+        let settingsItem = NSMenuItem(title: "设置…", action: #selector(showStatus), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        let reconnectItem = NSMenuItem(title: "重新连接", action: #selector(reconnect), keyEquivalent: "")
+        reconnectItem.target = self
+        menu.addItem(reconnectItem)
+
+        let reapply = NSMenuItem(
+            title: "重新应用按键映射",
+            action: #selector(reapplyMapping),
+            keyEquivalent: ""
+        )
+        reapply.target = self
+        menu.addItem(reapply)
+
+        let lightweight = NSMenuItem(
+            title: "轻量模式",
+            action: #selector(restartForLightweight),
+            keyEquivalent: ""
+        )
+        lightweight.target = self
+        menu.addItem(lightweight)
+
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(withTitle: "退出", action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
         return menu
     }
 
+    /// Restarts the process so the SwiftUI framework loaded by the settings
+    /// window is released. Permissions survive because the app is signed with
+    /// a stable identity.
+    @objc private func restartForLightweight() {
+        let path = Bundle.main.bundlePath
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open -n \"\(path)\""]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
     @objc private func showStatus() {
+        hasOpenedWindow = true
         if window == nil {
             let view = StatusView(coordinator: coordinator, loginItem: loginItem)
             let window = NSWindow(
@@ -83,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.contentView = NSHostingView(rootView: view)
             window.center()
             window.isReleasedWhenClosed = false
+            window.delegate = self
             self.window = window
         }
         window?.makeKeyAndOrderFront(nil)
@@ -90,7 +134,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func reconnect() { coordinator.reconnect() }
+
+    @objc private func reapplyMapping() {
+        coordinator.reapplyMapping()
+    }
+
     @objc private func quit() { NSApp.terminate(nil) }
+
+    private static let applyTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .medium
+        return formatter
+    }()
+}
+
+extension AppDelegate: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if let mappingItem = menu.items.first(where: { $0.action == #selector(reapplyMapping) }) {
+            if let time = coordinator.lastMappingApplyTime {
+                let stamp = Self.applyTimeFormatter.string(from: time)
+                mappingItem.title = "重新应用按键映射（上次 \(stamp)）"
+                mappingItem.image = NSImage(
+                    systemSymbolName: coordinator.lastMappingApplySucceeded
+                        ? "checkmark.circle"
+                        : "exclamationmark.circle",
+                    accessibilityDescription: nil
+                )
+            } else {
+                mappingItem.title = "重新应用按键映射"
+                mappingItem.image = nil
+            }
+        }
+
+        guard let item = menu.items.first(where: { $0.action == #selector(restartForLightweight) }) else {
+            return
+        }
+        item.image = NSImage(
+            systemSymbolName: hasOpenedWindow ? "circle" : "checkmark.circle.fill",
+            accessibilityDescription: hasOpenedWindow ? "非轻量" : "轻量"
+        )
+        item.toolTip = hasOpenedWindow
+            ? "已打开过设置窗口，SwiftUI 已载入。点击重启进程以释放内存。"
+            : "当前为轻量模式（未打开过设置窗口）。"
+    }
+}
+
+extension AppDelegate: NSWindowDelegate {
+    /// Drop the hosting view when the window closes so the SwiftUI tree stops
+    /// observing the coordinator. Otherwise every @Published update (audio
+    /// counters, connection state) still triggers a redraw while hidden.
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing === window else { return }
+        closing.contentView = nil
+        window = nil
+        // Hint the allocator to return freed pages from the destroyed view tree.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
 }
 
 let app = NSApplication.shared

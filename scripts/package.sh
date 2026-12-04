@@ -50,7 +50,17 @@ cp "$ROOT/Resources/StatusIconTemplate.png" "$APP/Contents/Resources/"
 cp "$ROOT/Resources/StatusIconTemplate@2x.png" "$APP/Contents/Resources/"
 cp "$ROOT/Resources/StatusIconTemplate@3x.png" "$APP/Contents/Resources/"
 
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+# Prefer the stable self-signed identity so rebuilding does not reset TCC
+# permissions. Self-signed certs are not "valid" per find-identity, so probe by
+# actually signing; fall back to ad-hoc if that fails.
+SIGN_IDENTITY="PopMic Self Signed"
+if security find-certificate -c "$SIGN_IDENTITY" >/dev/null 2>&1 \
+   && codesign --force --deep --sign "$SIGN_IDENTITY" "$APP" >/dev/null 2>&1; then
+    echo "Signed with: $SIGN_IDENTITY"
+else
+    codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+    echo "Signed with: ad-hoc (run scripts/setup-signing.sh once to enable stable signing)"
+fi
 echo "App: $APP"
 
 if [[ "$APP_ONLY" == "1" ]]; then

@@ -22,6 +22,8 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     @Published private(set) var lastKeyEventText: String = "尚无按键事件"
     @Published private(set) var lastGestureText: String = "—"
     @Published private(set) var keyMonitorStatus: String = "未启动"
+    @Published private(set) var lastMappingApplyTime: Date?
+    @Published private(set) var lastMappingApplySucceeded = false
     @Published private(set) var radialBindings: [QuickActionBinding] {
         didSet { persistBindings() }
     }
@@ -150,9 +152,13 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         // A stale audio engine cannot survive sleep reliably; release it and
         // let the next voice session start a fresh one.
         audioOutput.suspend()
-        if mappingEnabled {
-            applyMapping()
-        }
+
+        // HID services re-enumerate after wake and drop their UserKeyMapping.
+        // Writing immediately fails because the service is not back yet, so
+        // re-apply at two later points once enumeration has settled. Keep it
+        // to two writes: hammering UserKeyMapping can stall HID reports.
+        restoreMappingAfterWake()
+
         // Carbon hot keys do not survive sleep; re-register from scratch.
         if quickMenuEnabled {
             powerHotKey.stop()
@@ -164,6 +170,20 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
             let savedID = UserDefaults.standard.string(forKey: Self.deviceIdentifierKey)
                 .flatMap(UUID.init(uuidString:))
             self.createBridge(targetIdentifier: savedID)
+        }
+    }
+
+    /// Re-applies the key mapping at two points after wake, so the write lands
+    /// after the HID service has finished re-enumerating.
+    private func restoreMappingAfterWake() {
+        for delay in [2.0, 5.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.mappingEnabled else { return }
+                // Go through applyMapping so the timestamp and success flag
+                // shown in the menu and settings stay accurate.
+                self.applyMapping()
+                AppLogger.shared.write("WAKE applyMapping delay=\(delay)s")
+            }
         }
     }
 
@@ -334,6 +354,8 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
     private func applyMapping() {
         if mappingEnabled {
             let ok = keyMappingEngine.apply(keyMappings)
+            lastMappingApplyTime = Date()
+            lastMappingApplySucceeded = ok
             if !ok {
                 connectionText = "映射失败：请授予输入监控权限并重启"
             }
@@ -348,6 +370,11 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
             keyMappingEngine.restore()
             writeDiagnosticLog("applyMapping disabled (restored)")
         }
+    }
+
+    /// Manual re-apply, useful when a wake or device reconnect dropped the mapping.
+    func reapplyMapping() {
+        applyMapping()
     }
 
     func setKeyMapping(_ mapping: KeyMapping) {
@@ -466,7 +493,7 @@ final class VoiceCoordinator: NSObject, ObservableObject, XiaomiBluetoothBridgeD
         audioBatches += 1
         audioSampleCount += samples.count
         audioOutput.enqueue(samples: samples)
-        if audioBatches == 1 || audioBatches % 20 == 0 {
+        if audioBatches == 1 || audioBatches % 100 == 0 {
             let batches = audioBatches
             let total = audioSampleCount
             DispatchQueue.main.async { self.audioStats = "音频: \(batches) 批 / \(total) 样本" }

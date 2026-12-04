@@ -99,6 +99,16 @@ struct StatusView: View {
                     .buttonStyle(.plain)
                     .disabled(mapping.remote == .voice)
                 }
+                HStack {
+                    Button("重新应用映射") { coordinator.reapplyMapping() }
+                        .controlSize(.small)
+                    Spacer()
+                    if let time = coordinator.lastMappingApplyTime {
+                        Text("上次重写 \(time.formatted(date: .omitted, time: .standard))")
+                            .font(.caption)
+                            .foregroundStyle(coordinator.lastMappingApplySucceeded ? Color.secondary : Color.red)
+                    }
+                }
                 Button("恢复默认映射") {
                     for mapping in KeyMappingEngine.defaults() {
                         coordinator.setKeyMapping(mapping)
