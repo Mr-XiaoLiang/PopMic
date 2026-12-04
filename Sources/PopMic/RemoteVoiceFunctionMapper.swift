@@ -47,24 +47,49 @@ enum RemoteVoiceFunctionMappingPolicy {
     )
 
     // Xiaomi RC001 and RC003 expose the power button as keyboard Power (usage 0x66).
-    // Remap it to harmless F20 before macOS can turn it into a sleep event.
+    // Remap it to Escape so it acts as a cancel/back key instead of sleeping.
     static let suppressedRemotePowerKey = HIDUsageMapping(
         source: 0x0000_0007_0000_0066,
-        destination: 0x0000_0007_0000_006F
+        destination: 0x0000_0007_0000_0029 // Escape
+    )
+
+    // The TV button (usage 0x35) becomes F20, which the Carbon hot key watches
+    // to open the radial disc.
+    static let remoteTVKey = HIDUsageMapping(
+        source: 0x0000_0007_0000_0035,
+        destination: 0x0000_0007_0000_006F // F20
+    )
+
+    // The back button reports usage 0xF1, which produces no ordinary key event
+    // macOS can observe. Remap it to Backspace (0x2A) so it behaves like the
+    // original remote's back-to-delete semantics and becomes observable.
+    static let remoteBackKey = HIDUsageMapping(
+        source: 0x0000_0007_0000_00F1,
+        destination: 0x0000_0007_0000_002A
     )
 
     static func applying(
         to existing: [HIDUsageMapping],
         voiceMapping: HIDUsageMapping = remoteVoiceKey,
         powerMapping: HIDUsageMapping? = nil,
-        preservePowerKeyMapping: Bool = false
+        preservePowerKeyMapping: Bool = false,
+        backMapping: HIDUsageMapping? = nil,
+        tvMapping: HIDUsageMapping? = nil
     ) -> [HIDUsageMapping] {
         var desired = existing.filter {
             $0.source != remoteVoiceKey.source &&
+                $0.source != remoteBackKey.source &&
+                $0.source != remoteTVKey.source &&
                 (preservePowerKeyMapping || $0.source != suppressedRemotePowerKey.source)
         } + [voiceMapping]
         if let powerMapping {
             desired.append(powerMapping)
+        }
+        if let backMapping {
+            desired.append(backMapping)
+        }
+        if let tvMapping {
+            desired.append(tvMapping)
         }
         return desired
     }
@@ -77,6 +102,8 @@ enum RemoteVoiceFunctionMappingPolicy {
     ) -> [HIDUsageMapping] {
         var restored = current.filter {
             $0.source != remoteVoiceKey.source &&
+                $0.source != remoteBackKey.source &&
+                $0.source != remoteTVKey.source &&
                 (preservePowerKeyMapping || $0.source != suppressedRemotePowerKey.source)
         }
         if let originalVoiceMapping {
@@ -158,7 +185,9 @@ final class RemoteVoiceFunctionMapper {
     func apply(
         suppressPowerKey: Bool = false,
         neutralizeVoiceKey: Bool = false,
-        preservePowerKeyMapping: Bool = false
+        preservePowerKeyMapping: Bool = false,
+        mapBackKey: Bool = false,
+        mapTVToF20: Bool = false
     ) -> Bool {
         mappingOperationID &+= 1
         voiceMappingReadbackMatched = nil
@@ -224,7 +253,13 @@ final class RemoteVoiceFunctionMapper {
                 powerMapping: preservePowerKeyMapping ? nil : (suppressPowerKey
                     ? RemoteVoiceFunctionMappingPolicy.suppressedRemotePowerKey
                     : originalMappings[registryID]?.power),
-                preservePowerKeyMapping: preservePowerKeyMapping
+                preservePowerKeyMapping: preservePowerKeyMapping,
+                backMapping: mapBackKey
+                    ? RemoteVoiceFunctionMappingPolicy.remoteBackKey
+                    : nil,
+                tvMapping: mapTVToF20
+                    ? RemoteVoiceFunctionMappingPolicy.remoteTVKey
+                    : nil
             )
             guard service.setMappings(desired) else {
                 if neutralizeVoiceKey {
@@ -280,6 +315,18 @@ final class RemoteVoiceFunctionMapper {
                 "result=\(appliedCount > 0 ? "write_observed" : "write_failed")"
         )
         return isApplied
+    }
+
+    /// Printable snapshot of the mapping entries currently on the remote's services.
+    func currentMappingSummary() -> String {
+        let services = serviceProvider()
+        var lines: [String] = []
+        for service in services {
+            for mapping in service.readMappings() {
+                lines.append(String(format: "%016llX → %016llX", mapping.source, mapping.destination))
+            }
+        }
+        return lines.isEmpty ? "无映射" : lines.joined(separator: "\n")
     }
 
     func restore() {

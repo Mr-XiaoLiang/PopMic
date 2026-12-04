@@ -19,22 +19,18 @@
 需要 macOS 14+ 与 Xcode。
 
 ```bash
-xcrun swift build --disable-keychain --disable-sandbox -c release
+./scripts/package.sh
 ```
 
-打包成 App：
-
-```bash
-mkdir -p PopMic.app/Contents/{MacOS,Resources}
-cp .build/release/PopMic PopMic.app/Contents/MacOS/
-cp Resources/Info.plist PopMic.app/Contents/
-```
+脚本会编译、打包成 `PopMic.app` 并做 ad-hoc 签名。**必须运行 `.app`，不要直接运行 `.build/release/PopMic`**——TCC（蓝牙、输入监控、辅助功能）只按签名后的 bundle 记录授权，裸二进制不会出现在系统设置的授权列表里。
 
 启动：
 
 ```bash
 open PopMic.app
 ```
+
+首次启动会依次请求蓝牙、输入监控、辅助功能权限。授权后**退出并重新启动** App。若系统没有弹出提示，到「系统设置 → 隐私与安全性」中手动添加 `PopMic.app`。
 
 ## 驱动安装（PKG 提权）
 
