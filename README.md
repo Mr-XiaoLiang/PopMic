@@ -42,22 +42,46 @@
 
 `scripts/package.sh` 读取这两个字段并校验编码关系，同时把版本名作为 `build/PopMic.pkg` 的版本；`scripts/build-pkg.sh` 从同一文件读取版本名生成 `build/PopMicDrivers.pkg`。App 内「当前版本」与检查更新也读取 `CFBundleShortVersionString`。网页不保存版本号，下载按钮实时读取 GitHub Release，因此发布时使用 `V1.0.2` 形式的标签。
 
-## 驱动安装
+## 虚拟声卡驱动
 
-虚拟声卡驱动通过独立 PKG 安装：
+虚拟声卡不随 `PopMic.pkg` 分发。`PopMic.pkg` 只把 App 安装到 `/Applications`；驱动由独立的 `PopMicDrivers.pkg` 安装到 `/Library/Audio/Plug-Ins/HAL/MiRemoteV2ch.driver`，并在安装后重启 Core Audio。驱动基本不随 App 版本变化，因此该安装包只需生成一次，作为静态文件放在 `website/`，由项目下载网页的固定入口提供，不随 App 版本发布。
+
+### 使用者：安装驱动
+
+在项目下载网页的「虚拟声卡驱动」入口下载 `PopMicDrivers.pkg`，双击安装（需要管理员权限）。该地址固定，不随 App 版本变化。安装完成后重新打开输入法，并把语音麦克风选为 `MiRemoteV 2ch`。未安装驱动时，虚拟音频输出找不到 `MiRemoteV2ch_UID`，语音链路无法工作。
+
+### 维护者：从源码生成驱动安装包
+
+仓库只保留打包后的 `PopMicDrivers.pkg`，不单独收录解压的 `.driver` 目录。首次生成驱动包时，从派生来源 [HD838A/remote-mic-app](https://github.com/HD838A/remote-mic-app) 的固定 BlackHole 源码构建，不要求本机事先安装过驱动：
 
 ```bash
+# 1. 在 SayAll 仓库中构建驱动（需要 Xcode、git、rg 与网络）
+cd /path/to/remote-mic-app
+./scripts/build-doubao-driver.sh
+# 产出 dist/legacy/MiRemoteV2ch.driver，设备名为 MiRemoteV 2ch
+
+# 2. 用 PopMic 的脚本打成独立安装包
+cd /path/to/PopMic
 mkdir -p build
-cp -R /Library/Audio/Plug-Ins/HAL/MiRemoteV2ch.driver build/
+cp -R /path/to/remote-mic-app/dist/legacy/MiRemoteV2ch.driver build/
 ./scripts/build-pkg.sh
-open build/PopMicDrivers.pkg
+# 产出 build/PopMicDrivers.pkg
+
+# 3. 放到网页的静态下载目录
+cp build/PopMicDrivers.pkg website/
 ```
 
-`MiRemoteV2ch.driver` 是基于 BlackHole 构建的虚拟声卡，设备名 `MiRemoteV 2ch`，UID `MiRemoteV2ch_UID`。本仓库不包含该二进制，也不包含 BlackHole 源码或补丁。
+上游脚本按 BlackHole `v0.7.1`、提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf` 克隆源码并应用 `third_party/blackhole/blackhole-device-usb.patch`，同时构建 `brand` 与 `legacy` 两个命名变体。PopMic 的默认设备名和文档均为 `MiRemoteV 2ch`，因此应使用 `dist/legacy/` 下的产物；`brand` 变体的设备名为 `SayAll`。`scripts/build-pkg.sh` 从 `Resources/Info.plist` 读取版本名作为包版本，驱动未变时无需重新生成，也不随 App 发版更换网页上的文件。
+
+若本机已经安装过 SayAll 的兼容驱动，可以跳过第 1 步，直接把 `/Library/Audio/Plug-Ins/HAL/MiRemoteV2ch.driver` 复制到 `build/`。此方式仅适用于已安装驱动的机器，不能作为新用户的获取途径。
+
+### 许可说明
+
+`MiRemoteV2ch.driver` 基于 BlackHole `v0.7.1` 构建，补丁只把实际 Audio Device transport 报告为 USB，并换用独立的 CFPlugIn factory UUID；设备 UID 为 `MiRemoteV2ch_UID`，与 `BlackHole2ch.driver` 并存。BlackHole 源码按 GPL-3.0 授权，驱动包内的 `LICENSE` 另有限制第三方分发使用 BlackHole 名称、商标与品牌资源的条款，且包内仍带 `BlackHole.icns`、上游 README 等资源。公开提供该二进制时，需要同时给出固定版本源码、补丁与构建脚本，并处理包内的品牌资源。
 
 ## 使用准备
 
-1. 安装虚拟声卡驱动。
+1. [安装虚拟声卡驱动](#虚拟声卡驱动)。
 2. 在豆包输入法里把语音触发键设为 **Fn**，麦克风选为 `MiRemoteV 2ch`。
 3. 打开 PopMic，等待连接遥控器。
 4. 在设置窗口确认虚拟麦克风、按键映射、圆盘动作。

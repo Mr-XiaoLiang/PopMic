@@ -6,8 +6,6 @@
 PopMic.app/
 build/
 dist/
-*.pkg
-*.dmg
 
 # Virtual audio driver binaries are not redistributed in this repository
 *.driver/
